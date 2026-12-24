@@ -1,0 +1,199 @@
+"""Complete login tests. They create accounts and audit entries, so they
+only run on a separate test server and never on the real database.
+
+To run them, set HEALTHCARE_TEST_ADMIN and HEALTHCARE_TEST_PASSWORD, and
+point HEALTHCARE_DB_PORT at a test server (not 3306).
+"""
+
+import os
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app.config import get_settings
+from backend.app.database import get_database
+from backend.app.main import app
+
+
+ADMIN = os.getenv("HEALTHCARE_TEST_ADMIN")
+ADMIN_PASSWORD = os.getenv("HEALTHCARE_TEST_PASSWORD")
+TEMPORARY = "temporary-password"
+FINAL = "my-own-long-password"
+
+pytestmark = pytest.mark.skipif(
+    not (ADMIN and ADMIN_PASSWORD) or get_settings().db_port == 3306,
+    reason="needs a separate test server",
+)
+
+client = TestClient(app)
+
+
+def log_in(username, password):
+    return client.post("/api/v1/auth/login",
+                       data={"username": username, "password": password})
+
+
+def headers(username, password):
+    response = log_in(username, password)
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.fixture(scope="module")
+def admin():
+    return headers(ADMIN, ADMIN_PASSWORD)
+
+
+@pytest.fixture
+def new_user(admin):
+    def create(role="Nurse", doctor_id=None, ready=True):
+        username = f"u-{uuid4().hex[:12]}"
+        response = client.post("/api/v1/users", headers=admin, json={
+            "username": username, "full_name": "Flow Test", "role": role,
+            "temporary_password": TEMPORARY, "doctor_id": doctor_id,
+        })
+        assert response.status_code == 201, response.text
+        assert "password" not in str(response.json()).replace(
+            "must_change_password", "")
+        if ready:
+            changed = client.post(
+                "/api/v1/auth/change-password",
+                headers=headers(username, TEMPORARY),
+                json={"current_password": TEMPORARY, "new_password": FINAL})
+            assert changed.status_code == 204, changed.text
+        return username, response.json()["user_id"]
+    return create
+
+
+def test_first_login_requires_a_new_password(new_user):
+    username, _ = new_user(ready=False)
+    old = headers(username, TEMPORARY)
+    assert client.get("/api/v1/patients", headers=old).status_code == 403
+    body = {"current_password": "wrong-password", "new_password": FINAL}
+    url = "/api/v1/auth/change-password"
+    assert client.post(url, headers=old, json=body).status_code == 400
+    body["current_password"] = TEMPORARY
+    assert client.post(url, headers=old, json=body).status_code == 204
+    # The old token and the temporary password both stop working.
+    assert client.get("/api/v1/auth/me", headers=old).status_code == 401
+    assert log_in(username, TEMPORARY).status_code == 401
+    new = headers(username, FINAL)
+    assert client.get("/api/v1/patients", headers=new).status_code == 200
+
+
+def test_logout_ends_every_session(new_user):
+    username, _ = new_user()
+    first, second = headers(username, FINAL), headers(username, FINAL)
+    assert client.post("/api/v1/auth/logout",
+                       headers=first).status_code == 204
+    for token in (first, second):
+        assert client.get("/api/v1/auth/me", headers=token).status_code == 401
+    assert log_in(username, FINAL).status_code == 200
+
+
+def test_account_locks_after_five_failures(new_user, admin):
+    username, user_id = new_user()
+    unknown = log_in("nobody-here", "wrong-password")
+    for _ in range(5):
+        response = log_in(username, "wrong-password")
+        assert response.status_code == 401
+        assert response.json() == unknown.json()
+    assert log_in(username, FINAL).status_code == 401
+    assert client.post(
+        f"/api/v1/users/{user_id}/reset-password", headers=admin,
+        json={"temporary_password": TEMPORARY}).status_code == 200
+    assert log_in(username, TEMPORARY).json()["must_change_password"] is True
+
+
+def test_lock_expires(new_user):
+    username, user_id = new_user()
+    for _ in range(5):
+        log_in(username, "wrong-password")
+    with get_database().transaction() as cursor:
+        cursor.execute("UPDATE users SET Account_Locked_Until = "
+                       "UTC_TIMESTAMP() - INTERVAL 1 SECOND "
+                       "WHERE User_ID = %s", (user_id,))
+    # The count restarts, so one more mistake does not lock it again.
+    assert log_in(username, "wrong-password").status_code == 401
+    assert log_in(username, FINAL).status_code == 200
+
+
+def test_simultaneous_guesses_cannot_pass_the_limit(new_user):
+    username, user_id = new_user()
+    with ThreadPoolExecutor(20) as pool:
+        list(pool.map(lambda _: log_in(username, "wrong-password"),
+                      range(20)))
+    row = get_database().fetch_one(
+        "SELECT Failed_Login_Attempts AS n FROM users WHERE User_ID = %s",
+        (user_id,))
+    assert row["n"] == 5
+
+
+def test_deactivated_user_is_logged_out(new_user, admin):
+    username, user_id = new_user()
+    token = headers(username, FINAL)
+    url = f"/api/v1/users/{user_id}/status"
+    assert client.patch(url, headers=admin, json={
+        "account_status": "Inactive"}).status_code == 200
+    assert client.get("/api/v1/auth/me", headers=token).status_code == 401
+    assert log_in(username, FINAL).status_code == 401
+    client.patch(url, headers=admin, json={"account_status": "Active"})
+    assert client.get("/api/v1/auth/me", headers=token).status_code == 401
+    assert log_in(username, FINAL).status_code == 200
+
+
+def test_admin_cannot_lock_themselves_out(admin):
+    own_id = client.get("/api/v1/auth/me", headers=admin).json()["user_id"]
+    assert client.patch(f"/api/v1/users/{own_id}/status", headers=admin,
+                        json={"account_status": "Inactive"}
+                        ).status_code == 400
+
+
+def test_duplicate_username_and_unknown_doctor(new_user, admin):
+    username, _ = new_user(ready=False)
+    body = {"username": username.upper(), "full_name": "X", "role": "Nurse",
+            "temporary_password": TEMPORARY}
+    assert client.post("/api/v1/users", headers=admin,
+                       json=body).status_code == 409
+    body |= {"username": "another-doctor", "role": "Doctor",
+             "doctor_id": str(uuid4())}
+    assert client.post("/api/v1/users", headers=admin,
+                       json=body).status_code == 422
+
+
+def test_doctor_access_and_audit_trail(new_user, admin):
+    row = get_database().fetch_one(
+        "SELECT Patient_ID AS patient, Doctor_ID AS doctor "
+        "FROM diagnoses LIMIT 1")
+    username, user_id = new_user("Doctor", row["doctor"])
+    token = headers(username, FINAL)
+    own = client.get("/api/v1/patients", headers=token).json()["total"]
+    everyone = client.get(
+        "/api/v1/patients",
+        headers=headers(new_user()[0], FINAL)).json()["total"]
+    assert 0 < own < everyone
+    url = f"/api/v1/patients/{row['patient']}"
+    assert client.get(url, headers=token).status_code == 200
+    assert client.get(url, headers=admin).status_code == 403
+
+    entries = client.get("/api/v1/audit-log", headers=admin, params={
+        "record_id": row["patient"], "username": username}).json()["items"]
+    assert [e["action_type"] for e in entries] == ["VIEW"]
+    actions = client.get("/api/v1/audit-log", headers=admin, params={
+        "record_id": user_id}).json()["items"]
+    assert {e["action_type"] for e in actions} == {
+        "INSERT", "LOGIN", "UPDATE"}
+
+
+def test_audit_log_cannot_be_changed():
+    for statement in ("DELETE FROM audit_log WHERE 1 = 0",
+                      "UPDATE audit_log SET Username = 'x' WHERE 1 = 0",
+                      "DELETE FROM users WHERE 1 = 0",
+                      "UPDATE roles SET Can_Manage_Users = 1 WHERE 1 = 0",
+                      "UPDATE patients SET City = 'x' WHERE 1 = 0"):
+        with pytest.raises(Exception) as caught:
+            with get_database().transaction() as cursor:
+                cursor.execute(statement)
+        assert caught.value.errno == 1142  # command denied

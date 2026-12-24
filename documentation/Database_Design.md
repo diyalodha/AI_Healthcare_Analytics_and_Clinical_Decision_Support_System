@@ -1,5 +1,7 @@
 # Healthcare Database Design
 
+> Early design draft, kept for reference. The current structure is in `Data_Dictionary.md` and `ER_Diagram.md`.
+
 ## Database Name
 healthcare_ai_db
 

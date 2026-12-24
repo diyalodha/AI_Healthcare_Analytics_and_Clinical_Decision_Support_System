@@ -1,0 +1,168 @@
+"""Read-only checks against the real database.
+
+A stand-in user and audit log are used, so nothing is written.
+
+Skipped until backend/create_api_user.py has created .env.
+"""
+
+import time
+
+import mysql.connector
+import mysql.connector.errorcode
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app.auth import Audit, logged_in_user
+from backend.app.config import get_settings
+from backend.app.database import get_database
+from backend.app.main import app
+from backend.tests.helpers import RecordingAudit, make_user
+
+
+pytestmark = pytest.mark.skipif(
+    not get_settings().db_password.get_secret_value(),
+    reason="no database account configured in .env",
+)
+
+RECORDS = {
+    "admissions": "admissions",
+    "diagnoses": "diagnoses",
+    "prescriptions": "prescriptions",
+    "lab-results": "lab_results",
+    "vital-signs": "vital_signs",
+}
+DATE_FIELDS = {
+    "admissions": "admission_date",
+    "diagnoses": "diagnosis_date",
+    "prescriptions": "prescription_date",
+    "lab-results": "test_date",
+    "vital-signs": "recorded_datetime",
+}
+
+
+@pytest.fixture(scope="module")
+def client():
+    app.dependency_overrides[Audit] = RecordingAudit
+    app.dependency_overrides[logged_in_user] = lambda: make_user("Nurse")
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture(scope="module")
+def patient_id():
+    """A patient who has prescriptions, and so has a full history."""
+    return get_database().fetch_one(
+        "SELECT Patient_ID AS id FROM prescriptions LIMIT 1"
+    )["id"]
+
+
+def test_health(client):
+    assert client.get("/health").json() == {"status": "ok", "database": "ok"}
+
+
+def test_patient_list_pages_do_not_overlap(client):
+    pages = [
+        client.get("/api/v1/patients", params={"page": n, "page_size": 50})
+        for n in (1, 2)
+    ]
+    first, second = (
+        {p["patient_id"] for p in page.json()["items"]} for page in pages
+    )
+    assert len(first) == len(second) == 50
+    assert not first & second
+
+
+def test_patient_detail_and_search(client, patient_id):
+    patient = client.get(f"/api/v1/patients/{patient_id}").json()
+    assert patient["patient_id"] == patient_id
+    found = client.get("/api/v1/patients",
+                       params={"search": patient["last_name"]}).json()
+    assert found["total"] >= 1
+
+
+@pytest.mark.parametrize("path", RECORDS)
+def test_patient_records(client, patient_id, path):
+    started = time.perf_counter()
+    response = client.get(f"/api/v1/patients/{patient_id}/{path}",
+                          params={"page_size": 100})
+    seconds = time.perf_counter() - started
+
+    assert response.status_code == 200
+    body = response.json()
+    expected = get_database().fetch_one(
+        f"SELECT COUNT(*) AS n FROM {RECORDS[path]} "
+        "WHERE Patient_ID = %s AND COALESCE(Is_Deleted, 0) = 0",
+        (patient_id,),
+    )["n"]
+    # Also proves that the joins neither drop nor repeat records.
+    assert body["total"] == expected
+    assert len(body["items"]) == min(expected, 100)
+
+    dates = [item[DATE_FIELDS[path]] for item in body["items"]]
+    assert dates == sorted(dates, reverse=True)
+    assert seconds < 3, f"took {seconds:.1f} seconds"
+
+
+def test_prescriptions_include_medicines(client, patient_id):
+    items = client.get(
+        f"/api/v1/patients/{patient_id}/prescriptions"
+    ).json()["items"]
+    assert items and all(item["medications"] for item in items)
+
+
+def test_doctor_sees_only_own_patients(client, patient_id):
+    db = get_database()
+    doctor_id = db.fetch_one(
+        "SELECT Doctor_ID AS id FROM prescriptions WHERE Patient_ID = %s "
+        "LIMIT 1", (patient_id,),
+    )["id"]
+    links = [
+        db.fetch_all(f"SELECT DISTINCT Patient_ID AS id FROM {table} "
+                     f"WHERE {column} = %s AND COALESCE(Is_Deleted, 0) = 0",
+                     (doctor_id,))
+        for table, column in (("admissions", "Admitting_Doctor_ID"),
+                              ("diagnoses", "Doctor_ID"),
+                              ("prescriptions", "Doctor_ID"))
+    ]
+    own = {row["id"] for rows in links for row in rows}
+    stranger = db.fetch_one(
+        "SELECT Patient_ID AS id FROM patients WHERE Patient_ID NOT IN "
+        f"({', '.join(['%s'] * len(own))}) LIMIT 1", tuple(own),
+    )["id"]
+
+    nurse = app.dependency_overrides[logged_in_user]
+    app.dependency_overrides[logged_in_user] = (
+        lambda: make_user("Doctor", doctor_id))
+    try:
+        started = time.perf_counter()
+        body = client.get("/api/v1/patients", params={"page_size": 100}).json()
+        seconds = time.perf_counter() - started
+        assert client.get(f"/api/v1/patients/{patient_id}").status_code == 200
+        for suffix in ("", *(f"/{path}" for path in RECORDS)):
+            assert client.get(
+                f"/api/v1/patients/{stranger}{suffix}").status_code == 404
+    finally:
+        app.dependency_overrides[logged_in_user] = nurse
+
+    assert 0 < body["total"] <= len(own)
+    assert {p["patient_id"] for p in body["items"]} <= own
+    assert seconds < 3, f"took {seconds:.1f} seconds"
+
+
+def test_doctors_and_departments(client):
+    departments = client.get("/api/v1/departments").json()
+    assert departments
+    doctors = client.get("/api/v1/doctors").json()
+    assert doctors["total"] > 0
+    doctor_id = doctors["items"][0]["doctor_id"]
+    assert client.get(f"/api/v1/doctors/{doctor_id}").status_code == 200
+
+
+def test_account_cannot_write():
+    with pytest.raises(mysql.connector.Error) as caught:
+        # Matches no rows, so it is harmless even if it were allowed.
+        get_database().fetch_all("DELETE FROM patients WHERE 1 = 0")
+    assert caught.value.errno in (
+        mysql.connector.errorcode.ER_TABLEACCESS_DENIED_ERROR,
+        mysql.connector.errorcode.ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION,
+    )

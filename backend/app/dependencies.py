@@ -1,0 +1,84 @@
+"""Values shared by the API routes."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import Depends, HTTPException, Query
+
+from .auth import AuditDep, CurrentUser, PatientViewerDep
+from .database import Database, get_database
+
+
+DatabaseDep = Annotated[Database, Depends(get_database)]
+
+
+class PageParams:
+    def __init__(
+        self,
+        page: Annotated[int, Query(ge=1, le=100000)] = 1,
+        page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    ):
+        self.page = page
+        self.page_size = page_size
+
+
+PageDep = Annotated[PageParams, Depends()]
+
+
+def not_deleted(alias: str) -> str:
+    """Hide soft-deleted records; NULL counts as not deleted."""
+    return f"COALESCE({alias}.Is_Deleted, 0) = 0"
+
+
+def starts_with(text: str) -> str:
+    """Build a LIKE pattern, treating % and _ as ordinary characters."""
+    escaped = text.strip()
+    for character in ("\\", "%", "_"):
+        escaped = escaped.replace(character, "\\" + character)
+    return escaped + "%"
+
+
+def own_patients(user: CurrentUser) -> tuple[str, list]:
+    """Return SQL listing the patients of a doctor, and its parameters."""
+    sql = " UNION ".join(
+        f"SELECT x.Patient_ID FROM {table} x "
+        f"WHERE x.{column} = %s AND {not_deleted('x')}"
+        for table, column in (
+            ("admissions", "Admitting_Doctor_ID"),
+            ("diagnoses", "Doctor_ID"),
+            ("prescriptions", "Doctor_ID"),
+        )
+    )
+    # A missing doctor ID matches nothing, so access is refused.
+    return sql, [user.doctor_id] * 3
+
+
+def viewable_patient(patient_id: UUID, user: PatientViewerDep,
+                     db: DatabaseDep, audit: AuditDep) -> str:
+    """Return the patient ID if this user may see the patient.
+
+    Another doctor's patient gives the same 404 as a missing one, so the
+    response does not reveal who is a patient. Every attempt is audited.
+    """
+    wanted = str(patient_id)
+    found = db.fetch_one(
+        "SELECT p.Patient_ID FROM patients p "
+        f"WHERE p.Patient_ID = %s AND {not_deleted('p')}", (wanted,),
+    )
+    if found and not user.sees_all_patients:
+        sql, params = own_patients(user)
+        found = db.fetch_one(
+            f"SELECT mine.Patient_ID FROM ({sql}) mine "
+            "WHERE mine.Patient_ID = %s", (*params, wanted),
+        )
+    audit.record(
+        "VIEW", "Patients",
+        "Viewed patient record" if found else "Patient record refused",
+        user, table="patients", record_id=wanted, success=bool(found),
+    )
+    if not found:
+        raise HTTPException(404, "Patient not found.")
+    return wanted
+
+
+PatientIdDep = Annotated[str, Depends(viewable_patient)]

@@ -1,0 +1,210 @@
+"""API tests that need no database."""
+
+import jwt
+import mysql.connector
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app.auth import Audit, logged_in_user
+from backend.app.config import Settings, get_settings
+from backend.app.database import DatabaseBusy, get_database
+from backend.app.dependencies import starts_with
+from backend.app.main import app
+from backend.app.security import (
+    create_token, hash_password, read_token, verify_password,
+)
+from backend.tests.helpers import FakeDatabase, RecordingAudit, make_user
+
+
+PATIENT = "11111111-1111-4111-8111-111111111111"
+SETTINGS = Settings(_env_file=None, auth_secret="x" * 40)
+PATIENT_PATHS = [f"/api/v1/patients/{PATIENT}{suffix}" for suffix in (
+    "", "/admissions", "/diagnoses", "/prescriptions", "/lab-results",
+    "/vital-signs",
+)]
+
+
+@pytest.fixture
+def audit():
+    return RecordingAudit()
+
+
+@pytest.fixture
+def client_with(audit):
+    """Build a client; user=None means nobody is logged in."""
+    def build(database, user=make_user("Nurse")):
+        app.dependency_overrides[get_database] = lambda: database
+        app.dependency_overrides[get_settings] = lambda: SETTINGS
+        app.dependency_overrides[Audit] = lambda: audit
+        app.dependency_overrides.pop(logged_in_user, None)
+        if user:
+            app.dependency_overrides[logged_in_user] = lambda: user
+        return TestClient(app)
+    yield build
+    app.dependency_overrides.clear()
+
+
+def test_health_ok(client_with):
+    response = client_with(FakeDatabase()).get("/health")
+    assert (response.status_code, response.json()["database"]) == (200, "ok")
+
+
+@pytest.mark.parametrize("error", [
+    mysql.connector.Error("secret-host-detail"), DatabaseBusy(),
+])
+def test_database_errors_hide_details(client_with, error):
+    client = client_with(FakeDatabase(error))
+    assert client.get("/health").status_code == 503
+    response = client.get("/api/v1/patients")
+    assert response.status_code == 503
+    assert "secret-host-detail" not in response.text
+
+
+@pytest.mark.parametrize(
+    "path", [*PATIENT_PATHS, f"/api/v1/doctors/{PATIENT}"])
+def test_unknown_records_return_404(client_with, path):
+    assert client_with(FakeDatabase()).get(path).status_code == 404
+
+
+@pytest.mark.parametrize("path", [
+    "/api/v1/patients/not-an-id",
+    "/api/v1/patients?page=0",
+    "/api/v1/patients?page_size=101",
+    "/api/v1/patients?search=a",
+    "/api/v1/patients?gender=Unknown",
+    "/api/v1/doctors?department_id=1",
+])
+def test_invalid_input_returns_422(client_with, path):
+    database = FakeDatabase()
+    assert client_with(database).get(path).status_code == 422
+    assert database.queries == []
+
+
+def test_user_input_is_never_put_into_sql(client_with):
+    database = FakeDatabase()
+    attack = "x' OR '1'='1"
+    client_with(database).get("/api/v1/patients", params={"search": attack})
+    client_with(database).get(
+        "/api/v1/doctors",
+        params={"search": attack, "specialization": attack},
+    )
+    assert len(database.queries) == 2
+    for sql, params in database.queries:
+        assert attack not in sql
+        assert any(attack in value for value in params)
+
+
+def test_search_treats_wildcards_as_text():
+    assert starts_with(" 50%_a\\ ") == "50\\%\\_a\\\\%"
+
+
+def test_medical_data_can_only_be_read():
+    for path, operations in app.openapi()["paths"].items():
+        if "/patients" in path or "/doctors" in path:
+            assert set(operations) == {"get"}
+
+
+def test_sensitive_fields_are_not_exposed():
+    schemas = app.openapi()["components"]["schemas"]
+    fields = {name for title, schema in schemas.items()
+              for name in schema.get("properties", {})
+              if title.startswith(("Patient", "Doctor"))}
+    assert not fields & {
+        "government_id", "phone", "email", "address_line",
+        "emergency_contact_number", "medical_license_no",
+    }
+
+
+def test_every_route_needs_a_login(client_with):
+    client = client_with(FakeDatabase(), user=None)
+    open_paths = {"/health", "/api/v1/auth/login"}
+    checked = 0
+    for path, operations in app.openapi()["paths"].items():
+        if path in open_paths:
+            continue
+        for method in operations:
+            url = path.replace("{", "").replace("}", "")
+            assert client.request(method, url).status_code == 401, path
+            checked += 1
+    assert checked >= 15
+
+
+@pytest.mark.parametrize("role", ["Admin", "Data Analyst"])
+@pytest.mark.parametrize("path", ["/api/v1/patients", *PATIENT_PATHS])
+def test_roles_without_patient_access(client_with, audit, role, path):
+    database = FakeDatabase()
+    response = client_with(database, make_user(role)).get(path)
+    assert response.status_code == 403
+    assert not any("patients p" in sql for sql, _ in database.queries)
+    assert audit.entries[-1][2] is False
+
+
+@pytest.mark.parametrize("role", ["Doctor", "Nurse", "Data Analyst"])
+def test_only_admins_manage_users(client_with, role):
+    client = client_with(FakeDatabase(), make_user(role))
+    for method, path in (
+        ("GET", "/users"), ("POST", "/users"), ("GET", "/audit-log"),
+        ("PATCH", f"/users/{PATIENT}/status"),
+        ("POST", f"/users/{PATIENT}/reset-password"),
+    ):
+        assert client.request(method, f"/api/v1{path}",
+                              json={}).status_code == 403
+
+
+def test_temporary_password_must_be_changed_first(client_with):
+    user = make_user("Nurse", must_change_password=True)
+    client = client_with(FakeDatabase(), user)
+    assert client.get("/api/v1/patients").status_code == 403
+    assert client.get("/api/v1/doctors").status_code == 403
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+
+def test_doctor_list_is_limited_to_own_patients(client_with):
+    database = FakeDatabase()
+    client_with(database, make_user("Doctor", "doctor-1")).get(
+        "/api/v1/patients")
+    sql, params = database.queries[-1]
+    assert "Admitting_Doctor_ID" in sql
+    assert params == ("doctor-1",) * 3
+
+
+@pytest.mark.parametrize("change", [
+    {"username": "a"}, {"username": "has space"}, {"role": "Superuser"},
+    {"temporary_password": "short"}, {"role": "Doctor"},
+    {"doctor_id": PATIENT}, {"email": "not-an-email"},
+])
+def test_invalid_new_users(client_with, change):
+    body = {"username": "nurse1", "full_name": "N", "role": "Nurse",
+            "temporary_password": "long-enough-password"}
+    response = client_with(FakeDatabase(), make_user("Admin")).post(
+        "/api/v1/users", json=body | change)
+    assert response.status_code == 422
+
+
+def test_passwords_are_hashed():
+    stored = hash_password("correct horse battery")
+    assert "correct" not in stored and stored.startswith("$argon2id$")
+    assert verify_password("correct horse battery", stored)
+    assert not verify_password("wrong", stored)
+    assert not verify_password("no account has this password", None)
+
+
+def test_tokens_cannot_be_forged_or_reused_after_expiry():
+    token = create_token(SETTINGS, "user", 3)
+    assert read_token(SETTINGS, token) == ("user", 3)
+    other = Settings(_env_file=None, auth_secret="y" * 40)
+    expired = Settings(_env_file=None, auth_secret="x" * 40, token_minutes=-1)
+    unsigned = jwt.encode({"sub": "user", "ver": 3, "exp": 9999999999}, None,
+                          algorithm="none")
+    for bad in (create_token(other, "user", 3),
+                create_token(expired, "user", 3), unsigned, "rubbish"):
+        assert read_token(SETTINGS, bad) is None
+
+
+def test_login_without_a_secret_is_refused(client_with):
+    client = client_with(FakeDatabase(), user=None)
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None, auth_secret="")
+    response = client.get("/api/v1/auth/me",
+                          headers={"Authorization": "Bearer x"})
+    assert response.status_code == 503

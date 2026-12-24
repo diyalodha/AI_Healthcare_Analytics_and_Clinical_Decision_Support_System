@@ -33,12 +33,12 @@ The platform is designed to demonstrate how artificial intelligence and data ana
 | Category | Technologies |
 |---|---|
 | Programming Language | Python |
-| Backend Framework | Flask |
-| Frontend | React.js |
+| Backend Framework | FastAPI |
+| Frontend | React.js (planned) |
 | Database | MySQL |
-| AI & Machine Learning | TensorFlow, Deep Learning |
-| Explainability | Explainable AI (XAI) |
-| Generative AI | Generative AI techniques |
+| AI & Machine Learning | Planned |
+| Explainability | Explainable AI (planned) |
+| Generative AI | Planned |
 | Data Processing | Python-based ETL and validation scripts |
 | Database Analytics | SQL, MySQL Views |
 | Version Control | Git and GitHub |
@@ -54,7 +54,7 @@ The platform follows a modular architecture in which the frontend, backend, data
                     React.js Frontend
                             |
                             v
-                    Python / Flask API
+                    Python / FastAPI
                             |
              +--------------+--------------+
              |              |              |
@@ -81,6 +81,10 @@ The repository is organized into backend processing scripts, database definition
 AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 │
 ├── backend/
+│   ├── app/                  FastAPI application
+│   ├── tests/                Automated API tests
+│   ├── create_api_user.py    Creates the limited MySQL account
+│   ├── setup_login.py        Sets up roles and the first admin
 │   ├── dataset_generator/
 │   │   ├── generators/
 │   │   ├── master_data/
@@ -127,10 +131,7 @@ Install or configure the following before setting up the project:
 - MySQL Server
 - MySQL Workbench or another MySQL client
 - Git
-- Node.js and npm if running a React.js frontend
-- Flask and the required Python packages
-
-TensorFlow and other AI dependencies may require additional environment-specific configuration.
+- Node.js and npm once the React.js frontend is added
 
 ### 1. Clone the Repository
 
@@ -166,10 +167,11 @@ source .venv/bin/activate
 
 ### 3. Install Dependencies
 
-If the required packages are listed in `requirements.txt`, install them using:
+For the data scripts and the backend API:
 
 ```bash
 python -m pip install -r requirements.txt
+python -m pip install -r backend/requirements.txt
 ```
 
 ### 4. Configure MySQL
@@ -199,6 +201,8 @@ Replace the example values with your local MySQL configuration. Set any addition
 
 The `database/` directory contains SQL scripts for database structures, tables, lookup data, seed data, and analytical views.
 
+To rebuild the database structure, use `database/schema/Current_Schema.sql`, which is exported from the live database. Some older scripts in `database/tables/` no longer match it, and most of them delete the existing table first.
+
 The `backend/etl/` directory contains scripts for data loading, validation, relationship mapping, and auditing.
 
 The `backend/dataset_generator/` directory contains utilities for generating synthetic healthcare data and supporting reference datasets.
@@ -207,9 +211,23 @@ Run only the scripts required for your environment and follow the corresponding 
 
 ### 6. Frontend and Backend
 
-The repository contains Python-based processing and database components. Before starting the application, verify the actual Flask application entry point and React frontend location in your local project.
+With the database loaded, set up and start the API from the project root:
 
-The complete run commands, API endpoints, and frontend configuration should be documented alongside the corresponding application modules once their paths and dependencies are finalized.
+```powershell
+.venv\Scripts\python.exe backend\create_api_user.py
+.venv\Scripts\python.exe -m backend.setup_login
+.venv\Scripts\python.exe -m uvicorn backend.app.main:app
+```
+
+The two setup scripts are run once. Then open http://127.0.0.1:8000/docs. See `documentation/API_Documentation.md` for the endpoints and roles.
+
+Run the tests with:
+
+```powershell
+.venv\Scripts\python.exe -m pytest backend\tests
+```
+
+The frontend has not been built yet.
 
 ## Database and Data Privacy
 
@@ -234,18 +252,19 @@ The repository includes:
 - Analytics views and audit utilities.
 - Technical documentation and architecture diagrams.
 
-Frontend integration, AI model execution, API availability, and end-to-end workflows should be verified against the current implementation before being considered production-ready.
+- A FastAPI backend with login, role-based access control, user management and audit logging.
+
+Not built yet: trained AI models, clinical decision support and the frontend. The AI predictions in the database are synthetic examples, not model outputs.
 
 ## Future Enhancements
 
 Potential improvements include:
 
-- Integrating a complete React.js dashboard with Flask APIs.
+- Building a complete React.js dashboard on the FastAPI backend.
 - Developing and evaluating disease risk prediction models.
 - Improving model interpretability with Explainable AI techniques.
-- Adding secure authentication and role-based access control.
 - Building interactive healthcare analytics dashboards.
-- Improving API testing, automated validation, and deployment.
+- Adding deployment and end-to-end testing.
 - Adding model performance monitoring and reproducible evaluation workflows.
 
 ## Limitations and Disclaimer
