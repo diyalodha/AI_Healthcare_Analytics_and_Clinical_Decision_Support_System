@@ -93,3 +93,6 @@ datasets/synthetic/*_old*
 *.bkp
 *.backup_*
 backend/etl/.*checkpoint*.txt
+
+# Downloaded public datasets (see documentation/Dataset_Documentation.md)
+datasets/external/

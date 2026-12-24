@@ -1,0 +1,256 @@
+{
+  "name": "diabetes_risk_v1",
+  "trained_on": "2026-12-24",
+  "not_for_clinical_use": true,
+  "target": "Has prediabetes or diabetes (self-reported)",
+  "data": {
+    "name": "CDC Diabetes Health Indicators",
+    "doi": "10.24432/C53919",
+    "sha256": "9f71fda9d4ae5f4878c99b9233b6a16accfa9a17c194116a6b78100540934964",
+    "file": "datasets/external/uci_891_diabetes/data.csv",
+    "rows": 253680,
+    "rows_used": 253680,
+    "train": 152208,
+    "validation": 50736,
+    "test": 50736
+  },
+  "input_range": {
+    "BMI": [
+      12,
+      98
+    ]
+  },
+  "results": {
+    "full": {
+      "features": [
+        "HighBP",
+        "HighChol",
+        "CholCheck",
+        "BMI",
+        "Smoker",
+        "Stroke",
+        "HeartDiseaseorAttack",
+        "PhysActivity",
+        "Fruits",
+        "Veggies",
+        "HvyAlcoholConsump",
+        "AnyHealthcare",
+        "NoDocbcCost",
+        "GenHlth",
+        "MentHlth",
+        "PhysHlth",
+        "DiffWalk",
+        "Sex",
+        "Age",
+        "Education",
+        "Income"
+      ],
+      "model_used": "logistic_regression",
+      "cross_validation_auc": {
+        "logistic_regression": 0.8272097271914369,
+        "gradient_boosting": 0.8303713625193326
+      },
+      "threshold": 0.1505076076961072,
+      "test": {
+        "rows": 50736,
+        "actual_rate": 0.13932907600126143,
+        "auc": 0.8241038675582347,
+        "auc_95_percent_range": [
+          0.8192692343390714,
+          0.8281729618845483
+        ],
+        "average_precision": 0.4216060621906898,
+        "log_loss": 0.3168493754437433,
+        "brier_score": 0.0978001834055668,
+        "brier_score_if_always_average": 0.11991648458189615,
+        "recall": 0.7456500212194087,
+        "precision": 0.3200947349243942,
+        "f1": 0.44790958531611147,
+        "specificity": 0.7436050106487737,
+        "accuracy": 0.743889940081993,
+        "accuracy_if_always_no": 0.8606709239987386,
+        "flagged": 0.3245624408703879,
+        "confusion": {
+          "true_positive": 5271,
+          "false_positive": 11196,
+          "true_negative": 32471,
+          "false_negative": 1798
+        }
+      }
+    },
+    "app": {
+      "features": [
+        "HighBP",
+        "Stroke",
+        "HeartDiseaseorAttack",
+        "Smoker",
+        "Sex",
+        "Age",
+        "BMI"
+      ],
+      "model_used": "logistic_regression",
+      "cross_validation_auc": {
+        "logistic_regression": 0.7897798231368998,
+        "gradient_boosting": 0.7913073463703395
+      },
+      "threshold": 0.13699279299144365,
+      "test": {
+        "rows": 50736,
+        "actual_rate": 0.13932907600126143,
+        "auc": 0.7842303307698615,
+        "auc_95_percent_range": [
+          0.7790319138130786,
+          0.7893085227684055
+        ],
+        "average_precision": 0.36250236140133285,
+        "log_loss": 0.33906494251571856,
+        "brier_score": 0.10365083996472606,
+        "brier_score_if_always_average": 0.11991648458189615,
+        "recall": 0.7487622011599944,
+        "precision": 0.2768450232752759,
+        "f1": 0.40423094547120814,
+        "specificity": 0.6833764627750933,
+        "accuracy": 0.6924865972879218,
+        "accuracy_if_always_no": 0.8606709239987386,
+        "flagged": 0.3768330179754021,
+        "confusion": {
+          "true_positive": 5293,
+          "false_positive": 13826,
+          "true_negative": 29841,
+          "false_negative": 1776
+        }
+      },
+      "calibration": [
+        {
+          "rows": 5090,
+          "predicted": 0.011671278879225484,
+          "actual": 0.011787819253438114
+        },
+        {
+          "rows": 5128,
+          "predicted": 0.026502751446351586,
+          "actual": 0.020865834633385337
+        },
+        {
+          "rows": 5004,
+          "predicted": 0.03998259694188668,
+          "actual": 0.03976818545163869
+        },
+        {
+          "rows": 5080,
+          "predicted": 0.05564336364893231,
+          "actual": 0.05354330708661417
+        },
+        {
+          "rows": 5079,
+          "predicted": 0.07818125571009542,
+          "actual": 0.08151210868281157
+        },
+        {
+          "rows": 5063,
+          "predicted": 0.10833128673319142,
+          "actual": 0.11376654157614063
+        },
+        {
+          "rows": 5121,
+          "predicted": 0.14987440817531097,
+          "actual": 0.15563366529974615
+        },
+        {
+          "rows": 5025,
+          "predicted": 0.2028702047452015,
+          "actual": 0.2127363184079602
+        },
+        {
+          "rows": 5082,
+          "predicted": 0.280711421945266,
+          "actual": 0.29043683589138136
+        },
+        {
+          "rows": 5064,
+          "predicted": 0.44287674882887845,
+          "actual": 0.41449447077409163
+        }
+      ],
+      "groups": [
+        {
+          "group": "Female",
+          "rows": 28430,
+          "actual_rate": 0.12912416461484347,
+          "auc": 0.7934280635855387,
+          "recall": 0.7354944156905475,
+          "flagged": 0.3460780865283152
+        },
+        {
+          "group": "Male",
+          "rows": 22306,
+          "actual_rate": 0.15233569443199138,
+          "auc": 0.7712213085186934,
+          "recall": 0.763095938787522,
+          "flagged": 0.41603156101497357
+        },
+        {
+          "group": "18-44",
+          "rows": 10948,
+          "actual_rate": 0.04165144318597004,
+          "auc": 0.7820419567790999,
+          "recall": 0.3092105263157895,
+          "flagged": 0.05434782608695652
+        },
+        {
+          "group": "45-64",
+          "rows": 21884,
+          "actual_rate": 0.1345275086821422,
+          "auc": 0.7792528375505028,
+          "recall": 0.7197690217391305,
+          "flagged": 0.35523670261378176
+        },
+        {
+          "group": "65+",
+          "rows": 17904,
+          "actual_rate": 0.20492627345844505,
+          "auc": 0.7105740163626117,
+          "recall": 0.8266557645134914,
+          "flagged": 0.6004244861483468
+        }
+      ],
+      "levels": [
+        {
+          "level": "Low",
+          "rows": 31947,
+          "share": 0.6296712393566698,
+          "actual_rate": 0.05665633705825273
+        },
+        {
+          "level": "Medium",
+          "rows": 11217,
+          "share": 0.2210856196783349,
+          "actual_rate": 0.21092983863778195
+        },
+        {
+          "level": "High",
+          "rows": 7572,
+          "share": 0.14924314096499527,
+          "actual_rate": 0.38206550449022714
+        }
+      ],
+      "importance": {
+        "BMI": 0.3009361897834008,
+        "HighBP": 0.2811270864667107,
+        "Age": 0.2706862535251538,
+        "HeartDiseaseorAttack": 0.0659516643467951,
+        "Smoker": 0.03934031256341971,
+        "Stroke": 0.021776600911972678,
+        "Sex": 0.020181892402547173
+      }
+    }
+  },
+  "seed": 42,
+  "model_sha256": "6f5cfac116dfc9cb5b5408693211d4b10eb42113d0239bd844f7a23f0512cde8",
+  "packages": {
+    "scikit-learn": "1.9.1",
+    "pandas": "3.1.2",
+    "numpy": "2.4.6",
+    "joblib": "1.6.0"
+  }
+}

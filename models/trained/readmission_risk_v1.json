@@ -1,0 +1,253 @@
+{
+  "name": "readmission_risk_v1",
+  "trained_on": "2026-12-24",
+  "not_for_clinical_use": true,
+  "target": "Readmitted within 30 days of leaving hospital",
+  "data": {
+    "name": "Diabetes 130-US Hospitals 1999-2008",
+    "doi": "10.24432/C5230J",
+    "sha256": "0689e7ec031237dc63031b938805c48377748761a3b26acab621567afa24df97",
+    "file": "datasets/external/uci_296_readmission/diabetic_data.csv",
+    "rows": 101766,
+    "rows_used": 99340,
+    "train": 59776,
+    "validation": 19848,
+    "test": 19716
+  },
+  "input_range": {
+    "DaysInHospital": [
+      1,
+      14
+    ]
+  },
+  "results": {
+    "full": {
+      "features": [
+        "Age",
+        "Sex",
+        "Emergency",
+        "DaysInHospital",
+        "PriorInpatient",
+        "num_lab_procedures",
+        "num_procedures",
+        "num_medications",
+        "number_outpatient",
+        "number_emergency",
+        "number_diagnoses",
+        "admission_type_id",
+        "discharge_disposition_id",
+        "admission_source_id",
+        "medical_specialty",
+        "max_glu_serum",
+        "A1Cresult",
+        "insulin",
+        "metformin",
+        "change",
+        "diabetesMed",
+        "main_diagnosis"
+      ],
+      "model_used": "logistic_regression",
+      "cross_validation_auc": {
+        "logistic_regression": 0.6642528668655057,
+        "gradient_boosting": 0.671587937386988
+      },
+      "threshold": 0.0847859957172183,
+      "test": {
+        "rows": 19716,
+        "actual_rate": 0.11183810103469263,
+        "auc": 0.6612781004126852,
+        "auc_95_percent_range": [
+          0.6490077076447734,
+          0.6739400024499308
+        ],
+        "average_precision": 0.20569005941854673,
+        "log_loss": 0.3334773301548064,
+        "brier_score": 0.09560494976679533,
+        "brier_score_if_always_average": 0.09933034019164652,
+        "recall": 0.765079365079365,
+        "precision": 0.14682332463011313,
+        "f1": 0.24636728733114274,
+        "specificity": 0.44018045799782995,
+        "accuracy": 0.47651653479407585,
+        "accuracy_if_always_no": 0.8881618989653074,
+        "flagged": 0.5827754108338405,
+        "confusion": {
+          "true_positive": 1687,
+          "false_positive": 9803,
+          "true_negative": 7708,
+          "false_negative": 518
+        }
+      }
+    },
+    "app": {
+      "features": [
+        "Age",
+        "Sex",
+        "Emergency",
+        "DaysInHospital",
+        "PriorInpatient"
+      ],
+      "model_used": "logistic_regression",
+      "cross_validation_auc": {
+        "logistic_regression": 0.6335067040499945,
+        "gradient_boosting": 0.6351819790024363
+      },
+      "threshold": 0.08866096930988071,
+      "test": {
+        "rows": 19716,
+        "actual_rate": 0.11183810103469263,
+        "auc": 0.6337121298941216,
+        "auc_95_percent_range": [
+          0.6201954810332475,
+          0.6472149528583927
+        ],
+        "average_precision": 0.18652992623491352,
+        "log_loss": 0.33883695496759214,
+        "brier_score": 0.09670863887121396,
+        "brier_score_if_always_average": 0.09933034019164652,
+        "recall": 0.7727891156462585,
+        "precision": 0.13914747672709457,
+        "f1": 0.23583143035084078,
+        "specificity": 0.397978413568614,
+        "accuracy": 0.4398965307364577,
+        "accuracy_if_always_no": 0.8881618989653074,
+        "flagged": 0.6211199026171638,
+        "confusion": {
+          "true_positive": 1704,
+          "false_positive": 10542,
+          "true_negative": 6969,
+          "false_negative": 501
+        }
+      },
+      "calibration": [
+        {
+          "rows": 1973,
+          "predicted": 0.06422709907763337,
+          "actual": 0.05321844906234161
+        },
+        {
+          "rows": 1986,
+          "predicted": 0.07422989448076456,
+          "actual": 0.06596173212487412
+        },
+        {
+          "rows": 1965,
+          "predicted": 0.08067817157720783,
+          "actual": 0.07582697201017811
+        },
+        {
+          "rows": 1974,
+          "predicted": 0.08708278614666314,
+          "actual": 0.07649442755825735
+        },
+        {
+          "rows": 1963,
+          "predicted": 0.09259215076015802,
+          "actual": 0.097809475292919
+        },
+        {
+          "rows": 1999,
+          "predicted": 0.09864698274997914,
+          "actual": 0.12156078039019509
+        },
+        {
+          "rows": 1945,
+          "predicted": 0.10600528516237784,
+          "actual": 0.10334190231362468
+        },
+        {
+          "rows": 1993,
+          "predicted": 0.12576418037360218,
+          "actual": 0.1445057701956849
+        },
+        {
+          "rows": 1958,
+          "predicted": 0.15702109767570935,
+          "actual": 0.15628192032686414
+        },
+        {
+          "rows": 1960,
+          "predicted": 0.24943163809800825,
+          "actual": 0.2239795918367347
+        }
+      ],
+      "groups": [
+        {
+          "group": "Female",
+          "rows": 10586,
+          "actual_rate": 0.11543548082372945,
+          "auc": 0.6311954198654736,
+          "recall": 0.7684124386252046,
+          "flagged": 0.6111845834120536
+        },
+        {
+          "group": "Male",
+          "rows": 9130,
+          "actual_rate": 0.10766703176341731,
+          "auc": 0.6375329790181709,
+          "recall": 0.7782299084435402,
+          "flagged": 0.6326396495071194
+        },
+        {
+          "group": "0-49",
+          "rows": 3062,
+          "actual_rate": 0.10156760287393861,
+          "auc": 0.6872853016909374,
+          "recall": 0.7041800643086816,
+          "flagged": 0.45003265839320705
+        },
+        {
+          "group": "50-69",
+          "rows": 7868,
+          "actual_rate": 0.10332994407727504,
+          "auc": 0.6366412034070731,
+          "recall": 0.7023370233702337,
+          "flagged": 0.5285968479918658
+        },
+        {
+          "group": "70+",
+          "rows": 8786,
+          "actual_rate": 0.12303664921465969,
+          "auc": 0.5995884912004351,
+          "recall": 0.845513413506013,
+          "flagged": 0.763601183701343
+        }
+      ],
+      "levels": [
+        {
+          "level": "Low",
+          "rows": 13977,
+          "share": 0.7089166159464394,
+          "actual_rate": 0.08571224153967232
+        },
+        {
+          "level": "Medium",
+          "rows": 4869,
+          "share": 0.24695678636640292,
+          "actual_rate": 0.15608954610803039
+        },
+        {
+          "level": "High",
+          "rows": 870,
+          "share": 0.04412659768715764,
+          "actual_rate": 0.28390804597701147
+        }
+      ],
+      "importance": {
+        "PriorInpatient": 0.5667074066806899,
+        "DaysInHospital": 0.20632879852227784,
+        "Age": 0.14125181061196232,
+        "Emergency": 0.05028210702779376,
+        "Sex": 0.03542987715727625
+      }
+    }
+  },
+  "seed": 42,
+  "model_sha256": "24b94d8aeb0a350a71d5d177b7ccffa8768b7b89710100452fb88bb91b85c6d4",
+  "packages": {
+    "scikit-learn": "1.9.1",
+    "pandas": "3.1.2",
+    "numpy": "2.4.6",
+    "joblib": "1.6.0"
+  }
+}

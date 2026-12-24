@@ -1,8 +1,12 @@
 # Dataset Documentation
 
-All data is synthetic, created by the scripts in `backend/dataset_generator/`. The CSV files are in `datasets/synthetic/` and are not stored in Git because of their size.
+The patient data is synthetic, created by the scripts in `backend/dataset_generator/`. The CSV files are in `datasets/synthetic/` and are not stored in Git because of their size.
 
 Current row counts are in `Database_Validation_Report.md` and `Data_Dictionary.md`.
+
+## Real public datasets
+
+The AI models are trained on two real datasets in `datasets/external/`, not on the synthetic data. `AI_Model_Documentation.md` describes them and how to download them.
 
 ## Prescription files
 
@@ -29,4 +33,4 @@ Two smaller gaps remain: 420 admissions have no room history, because the origin
 - **No medical patterns.** Diseases, vital signs, lab values and admissions were generated at random, independently of each other. For example, blood sugar does not predict type 2 diabetes (AUC 0.498, where 0.5 is chance). Models trained on this data cannot learn real medical relationships.
 - **Random medicines.** Medicines and dosages are not based on the diagnosis.
 - **Impossible dates.** 266,168 records are dated before the patient was born: 16,280 admissions, 24,451 diagnoses, 181,994 lab results and 43,443 prescriptions. The dates come from the source files and were left unchanged, because the correct dates are not known.
-- **Synthetic predictions.** The AI predictions and recommendations are examples, not the output of a trained model.
+- **Synthetic predictions.** The AI predictions and recommendations in the CSV files are examples, not the output of a trained model. Real model output has `Created_By = 'ML_MODEL'` in the database.

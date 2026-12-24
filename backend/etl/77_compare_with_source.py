@@ -194,16 +194,21 @@ def yes_no(source, target):
 # ============================================================
 
 class Table:
-    def __init__(self, name, source, key, columns, join="", folder=None):
+    def __init__(self, name, source, key, columns, join="", folder=None,
+                 where=""):
         self.name = name
         self.path = (folder or SOURCE_DIR) / source
         self.source_key, self.key_sql = key
         self.columns = [Column(c, c) if isinstance(c, str) else c
                         for c in columns]
         self.join = join
+        self.where = where
 
 
 LEVELS = {"Medium": "Moderate"}
+# Results of the trained models are not from a source file, so they are not
+# compared. backend/ml/predict_patients.py marks them.
+NOT_ML = "WHERE COALESCE(x.Created_By, '') <> 'ML_MODEL'"
 SOURCE_ID = "SUBSTRING(x.Created_By, 5)"      # stored as 'SRC:<id>'
 
 
@@ -266,7 +271,7 @@ def tables():
                   Number("Risk_Score", "Prediction_Score", multiply=100),
                   Number("Confidence_Score", "Confidence_Score", multiply=100),
                   Moment("Prediction_Date", "Prediction_Date"),
-              ]),
+              ], where=NOT_ML),
         Table("clinical_decision_recommendations", "ai_recommendations.csv",
               ("Recommendation_ID", "x.Recommendation_ID"), [
                   "Patient_ID",
@@ -294,7 +299,7 @@ def tables():
                   Mapped("Model_Interpretation_Method", "Explanation_Method",
                          {"Rule Based Explanation": "Rule Based"}),
                   Moment("Generated_Date", "Prediction_Date"),
-              ]),
+              ], where=NOT_ML),
         Table("clinical_notes", "clinical_notes.csv",
               ("Clinical_Note_ID",
                "SUBSTRING(SUBSTRING_INDEX(x.Note_Title, ' | ', 1), 35)"), [
@@ -582,7 +587,7 @@ def compare(name, connection_options):
                            ("values", ">u4", (len(table.columns),))])
         cursor = connection.cursor(raw=True)
         cursor.execute(f"SELECT CONCAT({', '.join(fields)}) "
-                       f"FROM `{name}` x {table.join}")
+                       f"FROM `{name}` x {table.join} {table.where}")
         while batch := cursor.fetchmany(FETCH_ROWS):
             data = np.frombuffer(b"".join(r[0] for r in batch), layout)
             place = np.minimum(np.searchsorted(keys, data["key"]),
@@ -705,7 +710,8 @@ def loader_columns(connection, table, types):
     parts = ", ".join(
         f"COUNT(`{n}`), LEFT(CAST(MIN(`{n}`) AS CHAR), 40), "
         f"LEFT(CAST(MAX(`{n}`) AS CHAR), 40)" for n in names)
-    cursor.execute(f"SELECT {parts} FROM `{table.name}`")
+    cursor.execute(f"SELECT {parts} FROM `{table.name}` x "
+                   f"{table.where}")
     row = [v.decode() if isinstance(v, (bytes, bytearray)) else v
            for v in cursor.fetchone()]
     cursor.close()

@@ -36,8 +36,8 @@ The platform is designed to demonstrate how artificial intelligence and data ana
 | Backend Framework | FastAPI |
 | Frontend | React.js (planned) |
 | Database | MySQL |
-| AI & Machine Learning | Planned |
-| Explainability | Explainable AI (planned) |
+| AI & Machine Learning | scikit-learn |
+| Explainability | SHAP values |
 | Generative AI | Planned |
 | Data Processing | Python-based ETL and validation scripts |
 | Database Analytics | SQL, MySQL Views |
@@ -82,6 +82,7 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 │
 ├── backend/
 │   ├── app/                  FastAPI application
+│   ├── ml/                   Model training and predictions
 │   ├── tests/                Automated API tests
 │   ├── create_api_user.py    Creates the limited MySQL account
 │   ├── setup_login.py        Sets up roles and the first admin
@@ -254,15 +255,16 @@ The repository includes:
 
 - A FastAPI backend with login, role-based access control, user management and audit logging.
 
-Not built yet: trained AI models, clinical decision support and the frontend. The AI predictions in the database are synthetic examples, not model outputs.
+- Diabetes and readmission risk models trained on real public data, with an explanation for every prediction. See `documentation/AI_Model_Documentation.md`.
+
+Not built yet: clinical decision support and the frontend. AI predictions in the database come from the trained models only where `Created_By` is `ML_MODEL`; the others are synthetic examples.
 
 ## Future Enhancements
 
 Potential improvements include:
 
 - Building a complete React.js dashboard on the FastAPI backend.
-- Developing and evaluating disease risk prediction models.
-- Improving model interpretability with Explainable AI techniques.
+- Adding risk models for more diseases.
 - Building interactive healthcare analytics dashboards.
 - Adding deployment and end-to-end testing.
 - Adding model performance monitoring and reproducible evaluation workflows.
