@@ -5,7 +5,8 @@ from typing import Annotated, Generic, Literal, TypeVar
 from uuid import UUID
 
 from pydantic import (
-    BaseModel, ConfigDict, Field, SecretStr, model_validator,
+    BaseModel, ConfigDict, Field, SecretStr, StringConstraints,
+    model_validator,
 )
 
 
@@ -216,7 +217,8 @@ class UserStatus(BaseModel):
 
 class NewUser(BaseModel):
     username: Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{3,50}$")]
-    full_name: Annotated[str, Field(min_length=1, max_length=150)]
+    full_name: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=150)]
     role: RoleName
     temporary_password: NewPassword
     email: Annotated[

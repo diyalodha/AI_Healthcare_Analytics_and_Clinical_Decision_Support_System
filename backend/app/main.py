@@ -41,6 +41,15 @@ for router in (patients.router, doctors.router, users.router):
     )
 
 
+@app.middleware("http")
+async def do_not_store(request: Request, call_next):
+    """Stop browsers keeping copies of patient data after logout."""
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.exception_handler(mysql.connector.Error)
 @app.exception_handler(DatabaseBusy)
 def database_error(request: Request, error: Exception) -> JSONResponse:

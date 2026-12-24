@@ -10,6 +10,7 @@ from backend.app.config import Settings, get_settings
 from backend.app.database import DatabaseBusy, get_database
 from backend.app.dependencies import starts_with
 from backend.app.main import app
+from backend.app.schemas import NewUser
 from backend.app.security import (
     create_token, hash_password, read_token, verify_password,
 )
@@ -172,6 +173,7 @@ def test_doctor_list_is_limited_to_own_patients(client_with):
     {"username": "a"}, {"username": "has space"}, {"role": "Superuser"},
     {"temporary_password": "short"}, {"role": "Doctor"},
     {"doctor_id": PATIENT}, {"email": "not-an-email"},
+    {"full_name": "   "},
 ])
 def test_invalid_new_users(client_with, change):
     body = {"username": "nurse1", "full_name": "N", "role": "Nurse",
@@ -179,6 +181,24 @@ def test_invalid_new_users(client_with, change):
     response = client_with(FakeDatabase(), make_user("Admin")).post(
         "/api/v1/users", json=body | change)
     assert response.status_code == 422
+
+
+def test_full_name_is_trimmed():
+    user = NewUser(username="nurse1", full_name="  Priya Sharma ",
+                   role="Nurse", temporary_password="long-enough-password")
+    assert user.full_name == "Priya Sharma"
+
+
+@pytest.mark.parametrize("user, path, status", [
+    (make_user("Nurse"), "/api/v1/patients", 200),
+    (make_user("Admin"), "/api/v1/patients", 403),
+    (None, "/api/v1/patients", 401),
+    (make_user("Nurse"), f"/api/v1/patients/{PATIENT}", 404),
+])
+def test_browsers_must_not_store_responses(client_with, user, path, status):
+    response = client_with(FakeDatabase(), user).get(path)
+    assert response.status_code == status
+    assert response.headers["Cache-Control"] == "no-store"
 
 
 def test_passwords_are_hashed():
