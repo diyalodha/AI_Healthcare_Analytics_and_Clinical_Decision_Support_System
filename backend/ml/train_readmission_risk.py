@@ -188,7 +188,7 @@ def main() -> int:
         calibration=common.calibration(y[test], risk),
         groups=[row for labels in (sex, age)
                 for row in common.by_group(labels, y[test], risk, threshold)],
-        levels=common.by_level(y[test], risk, bundle["average_risk"]),
+        levels=common.by_level(y[test], risk, bundle),
         importance=common.overall_importance(bundle, x.loc[test]),
     )
     common.print_details(results["app"])

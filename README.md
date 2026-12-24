@@ -255,7 +255,7 @@ The repository includes:
 
 - A FastAPI backend with login, role-based access control, user management and audit logging.
 
-- Diabetes and readmission risk models trained on real public data, with an explanation for every prediction. See `documentation/AI_Model_Documentation.md`.
+- A risk model for seven diseases and a readmission risk model, trained on real public data, with reasons for the risks they flag. See `documentation/AI_Model_Documentation.md`.
 
 Not built yet: clinical decision support and the frontend. AI predictions in the database come from the trained models only where `Created_By` is `ML_MODEL`; the others are synthetic examples.
 

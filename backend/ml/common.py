@@ -123,16 +123,18 @@ def by_group(labels: pd.Series, y, risk, threshold) -> list[dict]:
     return rows
 
 
-def risk_level(risk: np.ndarray, average_risk: float) -> np.ndarray:
-    """Low: below the average risk in the real training data. Medium: the
-    average or more. High: at least twice the average."""
-    return np.select([risk >= 2 * average_risk, risk >= average_risk],
+def risk_level(risk: np.ndarray, bundle: dict) -> np.ndarray:
+    """Use the model's own limits for Medium and High. Without them, Medium
+    is the average risk in the real training data and High is twice that."""
+    average = bundle["average_risk"]
+    medium, high = bundle.get("cutoffs", (average, 2 * average))
+    return np.select([risk >= high, risk >= medium],
                      ["High", "Medium"], "Low")
 
 
-def by_level(y: pd.Series, risk: np.ndarray, average_risk: float):
+def by_level(y: pd.Series, risk: np.ndarray, bundle: dict) -> list[dict]:
     """The real rate at each level, to show that the levels mean something."""
-    levels = risk_level(risk, average_risk)
+    levels = risk_level(risk, bundle)
     return [{"level": name, "rows": int((levels == name).sum()),
              "share": float((levels == name).mean()),
              "actual_rate": float(y[levels == name].mean())}

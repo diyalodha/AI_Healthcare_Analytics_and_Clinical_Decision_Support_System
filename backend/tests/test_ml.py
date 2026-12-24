@@ -8,12 +8,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend.ml import common, predict_patients as predictions
-from backend.ml import train_diabetes_risk as diabetes
+from backend.ml import cdc_survey, common, predict_patients as predictions
+from backend.ml import train_multi_disease_risk as multi
 from backend.ml import train_readmission_risk as readmission
 
 
-DETAILS = {"input_range": {"BMI": [12, 98], "DaysInHospital": [1, 14]}}
+DETAILS = {"input_range": {"BMI": [12, 99], "DaysInHospital": [1, 14]}}
 
 
 @pytest.fixture(scope="module")
@@ -21,12 +21,13 @@ def bundle():
     """A small model with a known pattern: risk rises with BMI."""
     random = np.random.default_rng(1)
     x = pd.DataFrame({f: random.integers(0, 2, 3000)
-                      for f in diabetes.APP_FEATURES})
+                      for f in multi.inputs_for("Diabetes")})
     x["Age"] = random.integers(1, 14, 3000)
-    x["BMI"] = random.integers(18, 50, 3000)
+    x["BMI"] = random.uniform(18, 50, 3000)
+    x["Smoking"] = random.choice(["Never", "Former", "Current"], 3000)
     y = pd.Series((x["BMI"] + random.normal(0, 8, 3000) > 40).astype(int))
-    model = diabetes.logistic_regression(list(x)).fit(x, y)
-    return common.make_bundle("diabetes_risk_v1", model, x, y), x
+    model = multi.logistic_regression(list(x)).fit(x, y)
+    return common.make_bundle("Diabetes", model, x, y), x
 
 
 def test_explanations_add_up_to_the_prediction(bundle):
@@ -36,9 +37,32 @@ def test_explanations_add_up_to_the_prediction(bundle):
     assert (found["top"] == "BMI").mean() > 0.5
 
 
+def test_reasons_can_be_left_out_for_low_risk(bundle):
+    bundle, x = bundle
+    found = predictions.predict(bundle, x, explain_low=False)
+    assert (found["raises"].isna() == (found["level"] == "Low")).all()
+
+
+def test_recorded_diseases_are_not_predicted(bundle):
+    bundle, x = bundle
+    x = x.assign(Diabetes=[1, 0] * 1500)
+    found = predictions.predict_diseases({"diseases": {"Diabetes": bundle}}, x)
+    assert list(found["Diabetes"].index) == list(x.index[1::2])
+
+
+@pytest.mark.parametrize("disease", multi.DISEASES)
+def test_a_disease_is_never_its_own_input(disease):
+    inputs = multi.inputs_for(disease)
+    assert disease not in inputs and len(inputs) == 10
+
+
 def test_risk_levels():
-    levels = common.risk_level(np.array([0.09, 0.10, 0.19, 0.20]), 0.10)
-    assert list(levels) == ["Low", "Medium", "Medium", "High"]
+    risk = np.array([0.09, 0.10, 0.19, 0.20])
+    assert list(common.risk_level(risk, {"average_risk": 0.10})) == [
+        "Low", "Medium", "Medium", "High"]
+    own = {"average_risk": 0.10, "cutoffs": (0.15, 0.195)}
+    assert list(common.risk_level(risk, own)) == [
+        "Low", "Low", "Medium", "High"]
 
 
 def test_threshold_reaches_the_wanted_recall():
@@ -52,7 +76,7 @@ def test_changed_data_file_is_refused(tmp_path):
     file = tmp_path / "data.csv"
     file.write_text("changed")
     with pytest.raises(SystemExit):
-        common.check_file(file, diabetes.DATA_SHA256)
+        common.check_file(file, cdc_survey.DATA_SHA256)
 
 
 def test_age_is_counted_in_completed_years():
@@ -61,21 +85,32 @@ def test_age_is_counted_in_completed_years():
     assert list(ages) == [18, 17]
 
 
-def test_diabetes_inputs_never_guess():
+def test_sas_numbers():
+    raw = np.array([
+        [0x41, 0x10, 0, 0, 0, 0, 0, 0],      # 1
+        [0xC2, 0x64, 0x80, 0, 0, 0, 0, 0],   # -100.5
+        [0, 0, 0, 0, 0, 0, 0, 0],            # 0
+        [0x2E, 0, 0, 0, 0, 0, 0, 0],         # missing
+    ], np.uint8)
+    values = cdc_survey.to_numbers(raw)
+    assert list(values[:3]) == [1, -100.5, 0] and np.isnan(values[3])
+
+
+def test_disease_inputs_never_guess():
     usual = {"born": pd.Timestamp("1960-01-01"), "gender": "Female",
-             "Sex": 0, "BMI": 27.5, "smoking": "Former", "HighBP": 1,
-             "Stroke": 0, "HeartDiseaseorAttack": 0, "Diabetes": 0}
+             "Sex": 0, "BMI": 27.5, "smoking": "Former",
+             **dict.fromkeys(multi.DISEASES, 0)}
     patients = pd.DataFrame([
         usual,
         usual | {"born": pd.Timestamp("2015-01-01")},   # a child
-        usual | {"Diabetes": 1},                        # already known
         usual | {"BMI": None}, usual | {"BMI": 9.7},    # unusable BMI
         usual | {"smoking": None}, usual | {"Sex": None},
+        usual | dict.fromkeys(multi.DISEASES, 1),       # nothing to predict
     ])
-    x, skipped = predictions.diabetes_inputs(
+    x, skipped = predictions.disease_inputs(
         patients, date(2026, 12, 24), DETAILS)
     assert list(x.index) == [0] and sum(skipped.values()) == 6
-    assert x.loc[0, "Smoker"] == 1 and x.loc[0, "Age"] == 10  # 65-69
+    assert x.loc[0, "Smoking"] == "Former" and x.loc[0, "Age"] == 10  # 65-69
 
 
 @pytest.mark.parametrize("code, words", [

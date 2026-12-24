@@ -6,88 +6,103 @@ The project's aim is to help doctors notice patients at risk early and see why. 
 
 ## The two models
 
-| | Diabetes risk (`diabetes_risk_v1`) | Readmission risk (`readmission_risk_v1`) |
+| | Multi-disease risk (`multi_disease_risk_v1`) | Readmission risk (`readmission_risk_v1`) |
 |---|---|---|
-| Question | Does this person already have prediabetes or diabetes? | Will this patient with diabetes be readmitted within 30 days? |
-| Data | [CDC Diabetes Health Indicators](https://doi.org/10.24432/C53919) | [Diabetes 130-US Hospitals, 1999-2008](https://doi.org/10.24432/C5230J) |
-| Real records used | 253,680 people | 99,340 hospital stays of 69,987 patients |
-| Actual rate | 13.9% | 11.4% |
-| Inputs | High blood pressure, stroke, coronary heart disease, smoking, sex, age, BMI | Hospital stays in the year before, days in hospital, age, emergency admission, sex |
-| Model | Logistic regression | Logistic regression |
+| Question | Which of seven diseases may this person already have? | Will this patient with diabetes be readmitted within 30 days? |
+| Data | [CDC BRFSS 2023 health survey](https://www.cdc.gov/brfss/annual_data/annual_2023.html), original file | [Diabetes 130-US Hospitals, 1999-2008](https://doi.org/10.24432/C5230J) |
+| Real records used | 370,273 people | 99,340 hospital stays of 69,987 patients |
+| Inputs | Age, sex, BMI, smoking and the other six diseases | Hospital stays in the year before, days in hospital, age, emergency admission, sex |
+| Method | One logistic regression per disease | Logistic regression |
+
+An earlier model, `diabetes_risk_v1`, covered diabetes only. The multi-disease model replaces it.
+
+## Diseases covered
+
+The database has 12 diseases. The survey has real answers for eight of them, in seven groups (type 1 and type 2 diabetes are one group). It has no question about **epilepsy, heart failure, pneumonia or tuberculosis**, so there is no model for these.
 
 ## Ground truth
 
 - The models learn only from real records. No rows were invented, copied or rebalanced, and the project's synthetic patients were not used for training.
-- The training scripts stop if a data file differs from the original UCI download (SHA-256 check).
+- The training scripts stop if a data file differs from the original download (SHA-256 check). The survey reader was checked against the CDC codebook: the answer counts of all 433,323 people match.
+- 63,050 survey participants did not answer one of the questions used and were left out. Nothing was filled in.
 - The readmission data has 101,766 stays. The 2,423 stays that ended in death or hospice care were left out, because readmission is impossible or not expected, and so were 3 stays with unknown gender.
 - When patients are scored, missing or impossible values are never filled in. The patient is left out and counted instead.
 
 ## Results
 
-Each model was tested on the 20% of people it had not seen. All stays of one patient were kept together, so no patient was in both training and testing.
+Each model was tested on the 20% of people it had not seen. All hospital stays of one patient were kept together, so no patient was in both training and testing. AUC is 0.5 for guessing and 1.0 for a perfect model.
 
-| Test result | Diabetes | Readmission |
-|---|---|---|
-| **AUC** (0.5 is guessing, 1.0 is perfect) | **0.784** (0.779 to 0.789) | **0.634** (0.620 to 0.647) |
-| Recall: real cases found | 74.9% | 77.3% |
-| Precision: flagged cases that are real | 27.7% | 13.9% |
-| Specificity | 68.3% | 39.8% |
-| Accuracy | 69.2% | 44.0% |
-| Accuracy of always answering "no" | 86.1% | 88.8% |
+| | Really have it | **AUC** (95% range) | Recall | Precision |
+|---|---|---|---|---|
+| COPD | 7.6% | **0.838** (0.831 to 0.843) | 75.1% | 21.4% |
+| Coronary heart disease | 8.6% | **0.828** (0.823 to 0.832) | 74.8% | 21.9% |
+| Stroke | 4.3% | **0.795** (0.788 to 0.803) | 75.0% | 9.9% |
+| Diabetes | 13.7% | **0.793** (0.788 to 0.797) | 74.5% | 27.9% |
+| Chronic kidney disease | 4.8% | **0.789** (0.782 to 0.796) | 74.7% | 11.0% |
+| Hypertension | 41.0% | **0.786** (0.783 to 0.789) | 74.7% | 62.0% |
+| Asthma | 14.8% | **0.668** (0.662 to 0.673) | 74.4% | 19.6% |
+| Readmission within 30 days | 11.2% | **0.634** (0.620 to 0.647) | 77.3% | 13.9% |
 
-The ranges are 95% confidence intervals. Recall, precision, specificity and accuracy use a threshold chosen on separate validation data to find about 75% of real cases. Accuracy is misleading here: always answering "no" scores higher but finds nobody.
+Recall is the share of real cases found, and precision is the share of flagged people who are real cases. Both use a threshold chosen on separate validation data to find about 75% of real cases. Accuracy is misleading here: always answering "no" would be 95.7% accurate for stroke but find nobody.
 
 ### Risk levels
 
-Low is below the average risk in the training data, Medium is the average or more, and High is at least twice the average. In the test data the levels matched what really happened:
+For diseases, High means a higher estimated risk than 90% of the people in the training data, and Medium means higher than 60%. For readmission, Medium is the average risk or more, and High is at least twice the average. This is how many people at each level really had the disease or were readmitted, in the test data:
 
-| Level | Really had diabetes | Really readmitted |
-|---|---|---|
-| Low | 5.7% | 8.6% |
-| Medium | 21.1% | 15.6% |
-| High | 38.2% | 28.4% |
+| | Low | Medium | High |
+|---|---|---|---|
+| COPD | 1.7% | 10.6% | 34.1% |
+| Coronary heart disease | 2.0% | 13.3% | 33.8% |
+| Stroke | 1.3% | 6.3% | 16.2% |
+| Diabetes | 4.9% | 21.6% | 42.3% |
+| Chronic kidney disease | 1.5% | 6.7% | 18.4% |
+| Hypertension | 24.2% | 61.3% | 80.5% |
+| Asthma | 9.9% | 17.4% | 36.9% |
+| Readmission within 30 days | 8.6% | 15.6% | 28.4% |
 
 ### Choices
 
-- **Only inputs a patient record can supply.** With all the available inputs, the AUC would be 0.824 for diabetes and 0.661 for readmission, but this project's records do not hold that information.
-- **Logistic regression instead of gradient boosting.** With the inputs used, cross-validation gave almost the same AUC (diabetes 0.790 and 0.791, readmission 0.634 and 0.635), and logistic regression can be explained exactly.
-- **Very high BMI.** BMI above 45 is treated as one group, because a few unlikely answers (70 to 98) otherwise made a very high BMI look safer. No rows were removed.
+- **Only inputs a patient record can supply.** The survey also asks about income and general health, for example, but this project's records do not hold that.
+- **A disease is never its own input.** The model for stroke, for example, uses the other six diseases but not stroke.
+- **Logistic regression instead of gradient boosting.** Gradient boosting scored at most 0.01 higher, and logistic regression can be explained exactly.
+- **Extreme BMI.** All values above 45 are treated the same, so a few unlikely answers (up to 99) cannot distort the results. No rows were removed for this.
 
 ## Explanations
 
-Every prediction comes with SHAP values: how much each input raised or lowered that patient's risk. For logistic regression they are calculated exactly, and the script checks that they add up to the prediction. Example wording:
+Predictions come with SHAP values: how much each input raised or lowered that patient's risk. For logistic regression they are calculated exactly, and the script checks that they add up to the prediction. Example wording:
 
-> Raises the risk: BMI 44.3; coronary heart disease recorded; age 80 or older. Lowers the risk: no high blood pressure recorded; never smoked.
+> Estimated risk of COPD: 31.2%. The average in the training data is 7.6%. Raises the risk: current smoker; age 80 or older; BMI 45.7. Lowers the risk: no asthma recorded; no high blood pressure recorded; male; no coronary heart disease recorded.
 
 The reasons describe how the model works. They do not prove a cause.
 
-| Most important inputs | Share of the total effect |
-|---|---|
-| Diabetes: BMI, high blood pressure, age | 30%, 28%, 27% |
-| Readmission: earlier hospital stays, days in hospital, age | 57%, 21%, 14% |
-
 ## Scoring the project's patients
 
-`backend/ml/predict_patients.py` scores adults without recorded diabetes for diabetes risk. For adults with recorded diabetes, it scores readmission risk at the end of their latest finished hospital stay.
+`backend/ml/predict_patients.py` scores adults for each of the seven diseases that is not already recorded for them. For adults with recorded diabetes, it also scores readmission risk at the end of their latest finished hospital stay.
 
 | Model input | Taken from |
 |---|---|
-| High blood pressure, stroke, coronary heart disease | Confirmed or resolved diagnoses I10, I63 and I25. No diagnosis counts as "no". |
-| Smoking | Current or former smoker, as in the survey ("at least 100 cigarettes ever") |
+| Diseases | Confirmed or resolved diagnoses: I10, I25, I63, E10 or E11, J44, J45 and N18. No diagnosis counts as "no". |
+| Smoking | Never, former or current smoker |
 | Earlier hospital stays | Stays that began in the 365 days before |
 | Emergency admission | Admission type "Emergency" |
 
-Saved rows have `Created_By = 'ML_MODEL'`. All other rows in `prediction_sessions` and `explainable_ai_results` are synthetic examples, not model output. Model versions, training data and test results are in `ai_model_history`, `model_training_datasets` and `model_performance_log`, where scores are percentages.
+| Table | Contents |
+|---|---|
+| `prediction_sessions`, `patient_prediction_sessions_map` | One row per patient and model, listing every estimate |
+| `disease_risk_predictions` | One row with reasons for each disease at Medium or High risk |
+| `explainable_ai_results` | Readmission estimates with reasons |
+| `ai_model_history`, `model_training_datasets`, `model_performance_log` | Model versions, training data and test results (scores are percentages) |
+
+Saved rows have `Created_By = 'ML_MODEL'`. All other rows in `prediction_sessions` and `explainable_ai_results` are synthetic examples, not model output. Results of `diabetes_risk_v1` are kept with `Is_Active = 0`.
 
 ## Limitations
 
 - **The patients are synthetic.** Their results demonstrate the system and are not medical findings.
-- **Diabetes only.** The models do not cover the other diseases in the database.
-- **Readmission is hard to predict.** An AUC of 0.634 is modest. Use it to rank patients, not to decide about one patient.
-- **Younger adults.** At the chosen threshold, the diabetes model finds only 31% of people aged 18 to 44 who have diabetes. A low score does not rule it out.
-- **Many false alarms.** About 7 in 10 people flagged for diabetes do not have it.
+- **Younger adults.** At the chosen thresholds, the models find only 9% to 30% of people aged 18 to 44 who have a disease (asthma: 91%). A low score does not rule a disease out.
+- **Many false alarms.** Except for hypertension, most flagged people do not have the disease.
+- **Asthma and readmission are hard to predict.** Use these scores to rank patients, not to decide about one patient.
+- **Self-reported answers.** The survey asks what people were told by a health professional. It shows who has a disease, not who will develop it.
 - **US data.** The results may not hold in other countries, and the hospital data is from 1999 to 2008.
-- **Self-reported answers.** The CDC data comes from a survey, not medical tests.
 - **Old hospital stays.** The 30 days after most scored stays have already passed, so those scores show what the system would have said at the time.
 
 ## Run it
@@ -96,13 +111,13 @@ Download the data into these folders (Git ignores them):
 
 | File | Folder |
 |---|---|
-| [data.csv](https://archive.ics.uci.edu/static/public/891/data.csv) | `datasets/external/uci_891_diabetes/` |
+| [LLCP2023XPT.zip](https://www.cdc.gov/brfss/annual_data/2023/files/LLCP2023XPT.zip) (do not unpack) | `datasets/external/cdc_brfss_2023/` |
 | `diabetic_data.csv` from [this zip](https://archive.ics.uci.edu/static/public/296/diabetes+130-us+hospitals+for+years+1999-2008.zip) | `datasets/external/uci_296_readmission/` |
 
 Then, from the project root:
 
 ```powershell
-.venv\Scripts\python.exe -m backend.ml.train_diabetes_risk
+.venv\Scripts\python.exe -m backend.ml.train_multi_disease_risk
 .venv\Scripts\python.exe -m backend.ml.train_readmission_risk
 .venv\Scripts\python.exe -m backend.ml.predict_patients
 .venv\Scripts\python.exe -m backend.ml.predict_patients --apply
@@ -112,5 +127,6 @@ Each training script takes about a minute and never replaces a saved model. With
 
 ## Data credits
 
-- CDC Diabetes Health Indicators. UCI Machine Learning Repository. https://doi.org/10.24432/C53919. Based on the CDC's Behavioral Risk Factor Surveillance System.
+- Centers for Disease Control and Prevention (CDC). Behavioral Risk Factor Surveillance System Survey Data. Atlanta, Georgia: U.S. Department of Health and Human Services, Centers for Disease Control and Prevention, 2023.
 - Clore, J., Cios, K., DeShazo, J., & Strack, B. (2014). Diabetes 130-US Hospitals for Years 1999-2008. UCI Machine Learning Repository. https://doi.org/10.24432/C5230J. Licence: CC BY 4.0.
+- First version only: CDC Diabetes Health Indicators. UCI Machine Learning Repository. https://doi.org/10.24432/C53919.
