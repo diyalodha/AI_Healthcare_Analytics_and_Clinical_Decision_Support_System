@@ -40,6 +40,7 @@ import sys
 import time
 from collections import Counter
 from datetime import date, datetime
+from functools import lru_cache
 from itertools import count as counting
 from uuid import NAMESPACE_URL, uuid5
 
@@ -49,7 +50,7 @@ import mysql.connector
 import numpy as np
 import pandas as pd
 
-from .train_multi_disease_risk import DISEASES
+from .train_multi_disease_risk import DISEASES, load_models
 from .train_readmission_risk import MOST_PRIOR_STAYS
 
 
@@ -94,6 +95,29 @@ MODELS = {
 # INPUTS FROM PATIENT RECORDS
 # ============================================================
 
+CODES = [code for listed, _ in CONDITIONS.values() for code in listed]
+# {one} is empty for all patients, or limits the query to one patient.
+PATIENTS_SQL = """
+    SELECT p.Patient_ID AS id, p.Date_of_Birth AS born, p.Gender AS gender,
+           p.BMI + 0E0 AS BMI, p.Smoking_Status AS smoking
+    FROM patients p
+    WHERE COALESCE(p.Is_Deleted, 0) = 0
+      AND COALESCE(p.Status, 'Active') <> 'Deceased' {one}
+    ORDER BY p.Patient_ID
+"""
+# Records dated before the patient's birth cannot be trusted.
+KNOWN_SQL = f"""
+    SELECT DISTINCT d.Patient_ID AS id, LEFT(s.ICD10_Code, 3) AS code
+    FROM diagnoses d
+    JOIN diseases s ON s.Disease_ID = d.Disease_ID
+    JOIN patients p ON p.Patient_ID = d.Patient_ID
+    WHERE LEFT(s.ICD10_Code, 3) IN ({', '.join(f"'{c}'" for c in CODES)})
+      AND d.Diagnosis_Status IN {KNOWN}
+      AND COALESCE(d.Is_Deleted, 0) = 0
+      AND d.Diagnosis_Date >= p.Date_of_Birth {{one}}
+"""
+
+
 def years_between(born: pd.Series, day) -> pd.Series:
     """Completed years of age on a day."""
     day = pd.to_datetime(pd.Series(day, index=born.index))
@@ -118,27 +142,14 @@ def read(connection, sql: str, dates=()) -> pd.DataFrame:
 
 
 def load_patients(connection) -> pd.DataFrame:
-    patients = read(connection, """
-        SELECT Patient_ID AS id, Date_of_Birth AS born, Gender AS gender,
-               BMI + 0E0 AS BMI, Smoking_Status AS smoking
-        FROM patients
-        WHERE COALESCE(Is_Deleted, 0) = 0
-          AND COALESCE(Status, 'Active') <> 'Deceased'
-        ORDER BY Patient_ID
-    """, ["born"]).set_index("id")
-    # Records dated before the patient's birth cannot be trusted.
-    codes = [code for listed, _ in CONDITIONS.values() for code in listed]
-    known = read(connection, f"""
-        SELECT DISTINCT d.Patient_ID AS id, LEFT(s.ICD10_Code, 3) AS code
-        FROM diagnoses d
-        JOIN diseases s ON s.Disease_ID = d.Disease_ID
-        JOIN patients p ON p.Patient_ID = d.Patient_ID
-        WHERE LEFT(s.ICD10_Code, 3) IN ({', '.join(
-            f"'{code}'" for code in codes)})
-          AND d.Diagnosis_Status IN {KNOWN}
-          AND COALESCE(d.Is_Deleted, 0) = 0
-          AND d.Diagnosis_Date >= p.Date_of_Birth
-    """)
+    return with_diseases(
+        read(connection, PATIENTS_SQL.format(one=""), ["born"]),
+        read(connection, KNOWN_SQL.format(one="")))
+
+
+def with_diseases(patients: pd.DataFrame, known: pd.DataFrame):
+    """Add a 0/1 column for each disease to the patients."""
+    patients = patients.set_index("id")
     for name, (listed, _) in CONDITIONS.items():
         patients[name] = patients.index.isin(
             known.loc[known["code"].isin(listed), "id"]).astype(int)
@@ -314,6 +325,23 @@ def predict_diseases(bundle: dict, x: pd.DataFrame) -> dict:
             for disease, part in bundle["diseases"].items()}
 
 
+def explain_one(patients, known, disease: str, day: date):
+    """Repeat one patient's estimate as of a day, with its reasons.
+
+    Used by the API for Low results, whose reasons are not saved. Returns
+    the result and the average risk, or None if it can no longer be made.
+    """
+    bundle, details = saved_models()
+    x, _ = disease_inputs(with_diseases(patients, known), day, details)
+    if x.empty or x[disease].iloc[0]:
+        return None
+    part = bundle["diseases"][disease]
+    return next(predict(part, x).itertuples()), part["average_risk"]
+
+
+saved_models = lru_cache(load_models)
+
+
 def explanation(what: str, row, average: float) -> str:
     return (f"Estimated risk of {what}: {row.risk:.1%}. The average in the "
             f"training data is {average:.1%}. Raises the risk: {row.raises}. "
@@ -397,7 +425,9 @@ def save_model(cursor, name: str, details: dict, predictions: int) -> str:
         "Model_Version": model_version, "Model_Display_Name": info["title"],
         "Algorithm_Name": "Logistic regression",
         "Framework": f"scikit-learn {details['packages']['scikit-learn']}",
-        "Model_File_Name": f"{name}.joblib", "Training_Date": trained,
+        "Model_File_Name": (f"{name}/ (one file per disease)"
+                            if name == MULTI else f"{name}.joblib"),
+        "Training_Date": trained,
         "Dataset_Name": data["name"],
         "Dataset_Version": info["dataset_version"],
         "Dataset_Size": data["rows"], "Training_Record_Count": data["train"],
@@ -549,7 +579,8 @@ def save_readmissions(cursor, model_id, x, found, average) -> None:
                               f"{when:%Y-%m-%d}", **shared,
         })
         reason_maps.append({"Patient_XAI_Map_ID": next(ids["xai"]),
-                            "Mapping_Number": code, **reasons[-1]})
+                            "Mapping_Number": code,
+                            "AI_Risk_Level": row.level, **reasons[-1]})
     insert(cursor, "prediction_sessions", sessions)
     insert(cursor, "patient_prediction_sessions_map", maps)
     insert(cursor, "explainable_ai_results", reasons)
@@ -647,7 +678,7 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=3306)
     options = parser.parse_args()
     started, connection = time.time(), None
-    models = {name: common.load(name) for name in MODELS}
+    models = {MULTI: load_models(), READMISSION: common.load(READMISSION)}
 
     try:
         connection = mysql.connector.connect(

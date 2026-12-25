@@ -175,6 +175,116 @@ class VitalSigns(BaseModel):
 
 
 # ------------------------------------------------------------
+# Risk estimates, reviews and follow-ups
+# ------------------------------------------------------------
+
+DiseaseKey = Literal[
+    "hypertension", "heart_disease", "stroke", "diabetes", "copd", "asthma",
+    "kidney_disease",
+]
+RiskLevel = Literal["Low", "Medium", "High"]
+ReviewStatus = Literal["Pending", "Reviewed", "Approved", "Rejected",
+                       "Needs Review"]
+Comment = Annotated[str, StringConstraints(
+    strip_whitespace=True, min_length=1, max_length=2000)]
+RISK_NOTE = (
+    "Estimates from a statistical model, not a diagnosis. A Low estimate "
+    "does not rule a disease out. The patients are synthetic.")
+
+
+class Reasons(BaseModel):
+    explanation: str
+    # Effect of each input: above 0 raises the risk, below 0 lowers it.
+    contributions: dict[str, float]
+
+
+class RiskEstimate(BaseModel):
+    """Low disease estimates have no result_id and need no review."""
+
+    risk: DiseaseKey | Literal["readmission"]
+    name: str
+    risk_percent: float
+    level: RiskLevel
+    result_id: str | None = None
+    reasons: Reasons | None = None
+    review_status: ReviewStatus | None = None
+    review_comments: str | None = None
+
+
+class RiskGroup(BaseModel):
+    model: str
+    estimated_at: datetime
+    estimates: list[RiskEstimate]
+
+
+class PatientRisks(BaseModel):
+    """A group is empty if the model could not score the patient. Diseases
+    already recorded for the patient are not estimated."""
+
+    patient_id: str
+    note: str = RISK_NOTE
+    diseases: RiskGroup | None
+    readmission: RiskGroup | None
+
+
+class PendingReview(BaseModel):
+    result_id: str
+    risk: DiseaseKey | Literal["readmission"]
+    name: str
+    patient_id: str
+    patient_name: str
+    level: RiskLevel
+    risk_percent: float
+    average_percent: float
+    estimated_at: datetime
+    explanation: str
+
+
+class Review(BaseModel):
+    decision: Literal["Approved", "Rejected"]
+    comments: Comment | None = None
+    explanation_helpful: bool | None = None
+
+    @model_validator(mode="after")
+    def rejection_needs_a_reason(self):
+        if self.decision == "Rejected" and not self.comments:
+            raise ValueError("comments are required when rejecting")
+        return self
+
+
+class ReviewSaved(BaseModel):
+    result_id: str
+    review_status: Literal["Approved", "Rejected"]
+
+
+class NewFollowUp(BaseModel):
+    planned_date: date
+    followup_type: Literal[
+        "Routine", "Chronic Disease", "Medication Review",
+        "Diagnostic Review", "Discharge Follow-Up", "Preventive Care",
+        "Other",
+    ] = "Routine"
+    purpose: Comment
+    patient_instructions: Comment | None = None
+    # The risk estimate that led to this follow-up, if any.
+    result_id: UUID | None = None
+
+
+class FollowUp(BaseModel):
+    followup_id: str
+    followup_number: str
+    planned_date: date | None
+    followup_type: str | None
+    purpose: str | None
+    patient_instructions: str | None
+    status: str | None
+    risk_level: str | None
+    doctor_id: str | None
+    doctor_name: str | None
+    created_at: datetime
+
+
+# ------------------------------------------------------------
 # Login and users
 # ------------------------------------------------------------
 
@@ -200,6 +310,8 @@ class Me(BaseModel):
     must_change_password: bool
     can_view_patients: bool
     can_manage_users: bool
+    can_view_risks: bool
+    can_review_risks: bool
 
 
 class PasswordChange(BaseModel):

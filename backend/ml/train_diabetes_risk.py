@@ -128,7 +128,7 @@ def main() -> int:
     )
     common.print_details(results["app"])
 
-    common.save(bundle, {
+    common.save(NAME, bundle, {
         "target": "Has prediabetes or diabetes (self-reported)",
         "data": {
             "name": "CDC Diabetes Health Indicators",

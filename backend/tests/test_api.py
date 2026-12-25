@@ -21,7 +21,7 @@ PATIENT = "11111111-1111-4111-8111-111111111111"
 SETTINGS = Settings(_env_file=None, auth_secret="x" * 40)
 PATIENT_PATHS = [f"/api/v1/patients/{PATIENT}{suffix}" for suffix in (
     "", "/admissions", "/diagnoses", "/prescriptions", "/lab-results",
-    "/vital-signs",
+    "/vital-signs", "/risks", "/risks/stroke", "/follow-ups",
 )]
 
 
@@ -100,9 +100,11 @@ def test_search_treats_wildcards_as_text():
 
 
 def test_medical_data_can_only_be_read():
+    """Doctors can add follow-ups; everything else is read-only."""
     for path, operations in app.openapi()["paths"].items():
         if "/patients" in path or "/doctors" in path:
-            assert set(operations) == {"get"}
+            assert set(operations) == (
+                {"get", "post"} if path.endswith("/follow-ups") else {"get"})
 
 
 def test_sensitive_fields_are_not_exposed():

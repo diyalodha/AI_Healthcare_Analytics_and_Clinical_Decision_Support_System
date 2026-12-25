@@ -149,6 +149,42 @@ def test_doctor_sees_only_own_patients(client, patient_id):
     assert seconds < 3, f"took {seconds:.1f} seconds"
 
 
+def test_risk_estimates(client):
+    """Every active result a doctor sees agrees with the patient page."""
+    db = get_database()
+    try:
+        row = db.fetch_one(
+            "SELECT Patient_ID AS id FROM disease_risk_predictions "
+            "WHERE Created_By = 'ML_MODEL' AND Is_Active = 1 LIMIT 1")
+    except mysql.connector.Error as error:
+        if error.errno == mysql.connector.errorcode.ER_TABLEACCESS_DENIED_ERROR:
+            pytest.skip("backend.setup_decision_support has not been run")
+        raise
+    if not row:
+        pytest.skip("no saved predictions")
+    doctor_id = db.fetch_one(
+        "SELECT Doctor_ID AS id FROM diagnoses GROUP BY Doctor_ID "
+        "ORDER BY COUNT(*) DESC LIMIT 1")["id"]
+    nurse = app.dependency_overrides[logged_in_user]
+    app.dependency_overrides[logged_in_user] = (
+        lambda: make_user("Doctor", doctor_id))
+    try:
+        started = time.perf_counter()
+        body = client.get("/api/v1/risk-reviews").json()
+        seconds = time.perf_counter() - started
+        assert body["total"] > 0
+        for item in body["items"][:5]:
+            page = client.get(
+                f"/api/v1/patients/{item['patient_id']}/risks").json()
+            groups = [g for g in (page["diseases"], page["readmission"]) if g]
+            assert (item["risk"], item["risk_percent"], item["level"]) in {
+                (e["risk"], e["risk_percent"], e["level"])
+                for g in groups for e in g["estimates"]}
+    finally:
+        app.dependency_overrides[logged_in_user] = nurse
+    assert seconds < 5, f"took {seconds:.1f} seconds"
+
+
 def test_doctors_and_departments(client):
     departments = client.get("/api/v1/departments").json()
     assert departments

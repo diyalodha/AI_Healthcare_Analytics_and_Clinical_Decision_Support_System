@@ -19,12 +19,12 @@ Authorization: Bearer <token>
 
 ## Roles
 
-| Role | Patient records | Manage users |
-|---|---|---|
-| Admin | No | Yes |
-| Doctor | Own patients only | No |
-| Nurse | All patients | No |
-| Data Analyst | No | No |
+| Role | Patient records | Risk estimates | Review and plan follow-ups | Manage users |
+|---|---|---|---|---|
+| Admin | No | No | No | Yes |
+| Doctor | Own patients only | Own patients only | Own patients only | No |
+| Nurse | All patients | All patients | No | No |
+| Data Analyst | No | No | No | No |
 
 A doctor's own patients are those the doctor has admitted, diagnosed or prescribed for.
 
@@ -46,6 +46,12 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/patients/{patient_id}/prescriptions` | Prescriptions with medicines | Doctor, Nurse |
 | GET | `/patients/{patient_id}/lab-results` | Lab results | Doctor, Nurse |
 | GET | `/patients/{patient_id}/vital-signs` | Vital signs | Doctor, Nurse |
+| GET | `/patients/{patient_id}/risks` | All risk estimates; Medium and High disease results and readmission include reasons | Doctor, Nurse |
+| GET | `/patients/{patient_id}/risks/{disease}` | One disease estimate with its reasons, including Low | Doctor, Nurse |
+| GET | `/risk-reviews` | Results waiting for review; filter by `risk`, `readmission_only`, `level` | Doctor |
+| POST | `/risk-reviews/{result_id}` | Approve or reject a result | Doctor |
+| GET | `/patients/{patient_id}/follow-ups` | Planned follow-ups | Doctor, Nurse |
+| POST | `/patients/{patient_id}/follow-ups` | Plan a follow-up | Doctor |
 | GET | `/departments` | Departments | Logged in |
 | GET | `/doctors` | List doctors; filter by `search`, `specialization`, `department_id` | Logged in |
 | GET | `/doctors/{doctor_id}` | Doctor details | Logged in |
@@ -57,6 +63,28 @@ All paths except `/health` start with `/api/v1`.
 
 Except for `/departments`, lists are returned in pages. Use `page` (from 1) and `page_size` (1 to 100, default 20). The response contains `items`, `total`, `page` and `page_size`.
 
+## Clinical decision support
+
+The risk estimates come from the trained models described in `AI_Model_Documentation.md`. The synthetic example predictions in the database are never shown.
+
+- **An estimate is not a diagnosis**, and Low does not rule a disease out. Diseases already recorded for a patient are not estimated.
+- **Order of the review list:** High before Medium, then by how many times higher the risk is than the average in the training data.
+- **Reviews:** a doctor approves or rejects each Medium or High result once; rejecting needs a comment. The decision is saved with the result and in `ai_feedback`. It never adds a diagnosis and never changes the estimate.
+- **Reasons for Low estimates** are not saved, so the model works them out on request. If the patient's record has changed and the estimate no longer matches, the API returns 409 instead of wrong reasons. The first request after a start takes a few seconds.
+- **Follow-ups** can be linked to the result that led to them with `result_id`.
+
+Example review:
+
+```json
+{"decision": "Rejected", "comments": "Recent tests were normal.", "explanation_helpful": true}
+```
+
+Setup, once, after `backend.setup_login` and after the predictions are saved:
+
+```powershell
+.venv\Scripts\python.exe -m backend.setup_decision_support
+```
+
 ## Errors
 
 | Status | Meaning |
@@ -65,10 +93,10 @@ Except for `/departments`, lists are returned in pages. Use `page` (from 1) and 
 | 401 | Not logged in, login failed, or the token is no longer valid |
 | 403 | The role does not allow this, or a temporary password must be changed |
 | 404 | Not found, or the patient is not one of this doctor's patients |
-| 409 | The username or email is already in use |
+| 409 | The username or email is already in use, the result was already reviewed, or the reasons no longer match the patient's record |
 | 422 | Invalid input |
-| 503 | The database is unavailable, or login has not been set up |
+| 503 | The database or model is unavailable, or login has not been set up |
 
 ## Privacy
 
-Patient responses leave out government ID, phone, email, street address and emergency contacts. Logins, account changes and patient record access, including refused attempts, are saved in `audit_log`.
+Patient responses leave out government ID, phone, email, street address and emergency contacts. Logins, account changes and patient record access, including refused attempts, reviews and follow-ups, are saved in `audit_log`.

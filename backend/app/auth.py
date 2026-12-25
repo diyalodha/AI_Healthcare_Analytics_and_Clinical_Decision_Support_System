@@ -28,6 +28,8 @@ class CurrentUser:
     must_change_password: bool
     can_view_patients: bool
     can_manage_users: bool
+    can_view_risks: bool
+    can_review_risks: bool
 
     @property
     def sees_all_patients(self) -> bool:
@@ -43,7 +45,10 @@ def load_user(db: Database, user_id: str, version: int) -> CurrentUser | None:
                u.Doctor_ID AS doctor_id,
                u.Password_Last_Changed IS NULL AS must_change_password,
                COALESCE(r.Can_View_Patient_Data, 0) AS can_view_patients,
-               COALESCE(r.Can_Manage_Users, 0) AS can_manage_users
+               COALESCE(r.Can_Manage_Users, 0) AS can_manage_users,
+               COALESCE(r.Can_View_AI_Predictions, 0) AS can_view_risks,
+               COALESCE(r.Can_Approve_Recommendations, 0)
+                   AS can_review_risks
         FROM users u
         JOIN roles r ON r.Role_Name = u.Role_Name
         WHERE u.User_ID = %s AND u.Record_Version = %s
@@ -55,7 +60,7 @@ def load_user(db: Database, user_id: str, version: int) -> CurrentUser | None:
     if not row:
         return None
     for name in ("must_change_password", "can_view_patients",
-                 "can_manage_users"):
+                 "can_manage_users", "can_view_risks", "can_review_risks"):
         row[name] = bool(row[name])
     return CurrentUser(**row)
 
@@ -145,6 +150,27 @@ def patient_viewer(user: CurrentUserDep, audit: AuditDep) -> CurrentUser:
     return user
 
 
+PatientViewerDep = Annotated[CurrentUser, Depends(patient_viewer)]
+
+
+def risk_viewer(user: PatientViewerDep, audit: AuditDep) -> CurrentUser:
+    if not user.can_view_risks:
+        audit.record("VIEW", "Risks", "Not allowed to view risk estimates",
+                     user, table="prediction_sessions", success=False)
+        raise HTTPException(403, "Your role cannot view risk estimates.")
+    return user
+
+
+def risk_reviewer(user: Annotated[CurrentUser, Depends(risk_viewer)],
+                  audit: AuditDep) -> CurrentUser:
+    """Only a doctor account can sign a decision."""
+    if not (user.can_review_risks and user.doctor_id):
+        audit.record("UPDATE", "Risks", "Not allowed to review or plan care",
+                     user, table="prediction_sessions", success=False)
+        raise HTTPException(403, "Only doctors can do this.")
+    return user
+
+
 def user_manager(user: CurrentUserDep, audit: AuditDep) -> CurrentUser:
     if not user.can_manage_users:
         audit.record("VIEW", "Users", "Not allowed to manage users",
@@ -153,5 +179,6 @@ def user_manager(user: CurrentUserDep, audit: AuditDep) -> CurrentUser:
     return user
 
 
-PatientViewerDep = Annotated[CurrentUser, Depends(patient_viewer)]
+RiskViewerDep = Annotated[CurrentUser, Depends(risk_viewer)]
+RiskReviewerDep = Annotated[CurrentUser, Depends(risk_reviewer)]
 UserManagerDep = Annotated[CurrentUser, Depends(user_manager)]

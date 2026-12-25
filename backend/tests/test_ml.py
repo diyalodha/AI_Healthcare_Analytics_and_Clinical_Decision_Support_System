@@ -50,6 +50,43 @@ def test_recorded_diseases_are_not_predicted(bundle):
     assert list(found["Diabetes"].index) == list(x.index[1::2])
 
 
+@pytest.fixture
+def saved_models(bundle, tmp_path, monkeypatch):
+    """Seven saved test models in a temporary folder."""
+    monkeypatch.setattr(common, "MODEL_DIR", tmp_path)
+    for disease in multi.DISEASES:
+        common.save(multi.model_name(disease), bundle[0], {
+            "target": "t", "data": {"sha256": "a"},
+            "input_range": DETAILS["input_range"], "results": disease})
+    return tmp_path
+
+
+def test_each_disease_has_its_own_file(saved_models):
+    models, details = multi.load_models()
+    assert list(models["diseases"]) == list(multi.DISEASES)
+    assert details["results"] == {d: d for d in multi.DISEASES}
+    assert len(list(saved_models.rglob("*.joblib"))) == 7
+
+
+def test_a_changed_or_missing_model_file_is_refused(saved_models):
+    stroke = (saved_models / multi.model_name("Stroke")).with_suffix(
+        ".joblib")
+    stroke.write_bytes(stroke.read_bytes() + b"x")
+    with pytest.raises(SystemExit):
+        multi.load_models()
+    stroke.unlink()
+    with pytest.raises(SystemExit):
+        multi.load_models()
+
+
+def test_models_from_different_data_are_not_mixed(saved_models, bundle):
+    common.save(multi.model_name("Stroke"), bundle[0], {
+        "target": "t", "data": {"sha256": "b"},
+        "input_range": DETAILS["input_range"], "results": "Stroke"})
+    with pytest.raises(SystemExit):
+        multi.load_models()
+
+
 @pytest.mark.parametrize("disease", multi.DISEASES)
 def test_a_disease_is_never_its_own_input(disease):
     inputs = multi.inputs_for(disease)

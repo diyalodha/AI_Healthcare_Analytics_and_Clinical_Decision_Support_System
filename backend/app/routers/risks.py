@@ -1,0 +1,456 @@
+"""Clinical decision support: risk estimates, reviews and follow-ups.
+
+Only active results of the trained models are used (Created_By =
+'ML_MODEL'), never the synthetic example predictions. A review records the
+doctor's opinion of an estimate; it never adds or changes a diagnosis.
+"""
+
+import json
+import logging
+import re
+from datetime import date
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from ..auth import AuditDep, RiskReviewerDep, risk_viewer
+from ..dependencies import (
+    DatabaseDep, PageDep, PatientIdDep, not_deleted, own_patients,
+)
+from ..schemas import (
+    DiseaseKey, FollowUp, NewFollowUp, Page, PatientRisks, PendingReview,
+    Review, ReviewSaved, RiskEstimate, RiskLevel,
+)
+from .patients import PATIENT_HINT
+
+
+logger = logging.getLogger(__name__)
+router = APIRouter(tags=["Clinical decision support"])
+CAN_VIEW = [Depends(risk_viewer)]
+
+# API name: ICD-10 code of the saved results, wording, name in the model.
+DISEASES = {
+    "hypertension": ("I10", "high blood pressure", "Hypertension"),
+    "heart_disease": ("I25", "coronary heart disease", "HeartDisease"),
+    "stroke": ("I63", "stroke", "Stroke"),
+    "diabetes": ("E11", "diabetes", "Diabetes"),
+    "copd": ("J44", "COPD", "COPD"),
+    "asthma": ("J45", "asthma", "Asthma"),
+    "kidney_disease": ("N18", "chronic kidney disease", "KidneyDisease"),
+}
+BY_CODE = {code: key for key, (code, _, _) in DISEASES.items()}
+BY_WORDING = {wording: key for key, (_, wording, _) in DISEASES.items()}
+READMISSION = "readmission within 30 days"
+# One entry of Prediction_Result, such as "stroke 1.2% (Low)".
+ESTIMATE = re.compile(r"(.+) ([\d.]+)% \((Low|Medium|High)\)")
+
+
+def from_model(alias: str) -> str:
+    return (f"{alias}.Created_By = 'ML_MODEL' AND {alias}.Is_Active = 1 "
+            f"AND {not_deleted(alias)}")
+
+
+def risk_name(code: str | None) -> tuple[str, str]:
+    """API name and wording; readmission results have no disease code."""
+    if code is None:
+        return "readmission", READMISSION
+    return BY_CODE[code], DISEASES[BY_CODE[code]][1]
+
+
+# Medium and High disease results, and readmission results, in one shape.
+DISEASE_RESULTS = f"""
+    SELECT r.Risk_Prediction_ID AS result_id,
+           LEFT(d.ICD10_Code, 3) AS code, r.Patient_ID AS patient_id,
+           r.Prediction_Session_ID AS session_id, r.Disease_ID AS disease_id,
+           r.Risk_Level AS level, r.Risk_Probability AS risk_percent,
+           r.Prediction_Date AS estimated_at,
+           r.AI_Explanation AS explanation,
+           r.Important_Features AS contributions,
+           r.Doctor_Review_Status AS review_status,
+           r.Doctor_Comments AS review_comments, r.Risk_Rank AS position,
+           r.Model_Name AS model, r.Model_Version AS model_version
+    FROM disease_risk_predictions r
+    JOIN diseases d ON d.Disease_ID = r.Disease_ID
+    WHERE {from_model('r')}
+"""
+READMISSION_RESULTS = f"""
+    SELECT r.XAI_Result_ID AS result_id, NULL AS code,
+           r.Patient_ID AS patient_id, r.Prediction_Session_ID AS session_id,
+           NULL AS disease_id, s.Risk_Level AS level,
+           s.Prediction_Score AS risk_percent,
+           r.Prediction_Date AS estimated_at,
+           r.Explanation_Text AS explanation,
+           r.Feature_Contribution AS contributions,
+           r.Doctor_Approval_Status AS review_status,
+           r.Doctor_Feedback AS review_comments, 1 AS position,
+           r.Model_Name AS model, r.Model_Version AS model_version
+    FROM explainable_ai_results r
+    JOIN prediction_sessions s
+      ON s.Prediction_Session_ID = r.Prediction_Session_ID
+    WHERE {from_model('r')} AND s.Prediction_Type = 'Readmission Risk'
+"""
+
+
+# ------------------------------------------------------------
+# Risk estimates
+# ------------------------------------------------------------
+
+def as_estimate(row: dict) -> dict:
+    """A saved result with its reasons."""
+    risk, name = risk_name(row["code"])
+    return {
+        "risk": risk, "name": name, "risk_percent": row["risk_percent"],
+        "level": row["level"], "result_id": row["result_id"],
+        "reasons": {"explanation": row["explanation"],
+                    "contributions": json.loads(row["contributions"])},
+        "review_status": row["review_status"],
+        "review_comments": row["review_comments"],
+    }
+
+
+def disease_estimates(db, patient_id: str) -> dict | None:
+    """All of a patient's disease estimates, most notable first."""
+    session = db.fetch_one(
+        f"""
+        SELECT s.Prediction_Date AS estimated_at,
+               CONCAT(s.Model_Name, '_', s.Model_Version) AS model,
+               m.Prediction_Result AS result
+        FROM prediction_sessions s
+        JOIN patient_prediction_sessions_map m
+          ON m.Prediction_Session_ID = s.Prediction_Session_ID
+        WHERE s.Patient_ID = %s AND {from_model('s')}
+          AND s.Prediction_Type = 'Disease Risk'
+        ORDER BY s.Prediction_Date DESC, s.Prediction_Session_ID LIMIT 1
+        """, (patient_id,))
+    if not session:
+        return None
+    # The session lists every estimate; reasons are in separate rows.
+    detailed = {
+        as_estimate(row)["risk"]: as_estimate(row) for row in db.fetch_all(
+            f"{DISEASE_RESULTS} AND r.Patient_ID = %s", (patient_id,))}
+    estimates = []
+    for entry in session.pop("result").split("; "):
+        wording, percent, level = ESTIMATE.fullmatch(entry).groups()
+        key = BY_WORDING[wording]
+        estimates.append(detailed.get(key) or {
+            "risk": key, "name": wording, "risk_percent": float(percent),
+            "level": level})
+    return {**session, "estimates": estimates}
+
+
+@router.get("/patients/{patient_id}/risks", response_model=PatientRisks,
+            dependencies=CAN_VIEW)
+def patient_risks(patient_id: PatientIdDep, db: DatabaseDep):
+    """Every current estimate for a patient, with reasons unless Low."""
+    stay = db.fetch_one(
+        f"{READMISSION_RESULTS} AND r.Patient_ID = %s "
+        "ORDER BY r.Prediction_Date DESC, r.XAI_Result_ID LIMIT 1",
+        (patient_id,))
+    return {
+        "patient_id": patient_id,
+        "diseases": disease_estimates(db, patient_id),
+        "readmission": stay and {
+            "model": f"{stay['model']}_{stay['model_version']}",
+            "estimated_at": stay["estimated_at"],
+            "estimates": [as_estimate(stay)]},
+    }
+
+
+def low_reasons(db, patient_id: str, disease: str, group: dict,
+                estimate: dict) -> dict:
+    """Work out the reasons of a Low estimate, which are not saved.
+
+    The model repeats the estimate from the patient's record. The reasons
+    are only given if this matches the saved estimate exactly.
+    """
+    # Loaded on first use, because the libraries are large.
+    try:
+        import pandas as pd
+        from ...ml import predict_patients as scoring
+        if group["model"] != scoring.MULTI:
+            raise SystemExit("the estimate is from another model version")
+        scoring.saved_models()
+    except (ImportError, OSError, SystemExit) as error:
+        logger.error("Cannot explain a Low estimate: %s", error)
+        raise HTTPException(503, "The model is not available.") from None
+
+    patients = pd.DataFrame(
+        db.fetch_all(scoring.PATIENTS_SQL.format(
+            one="AND p.Patient_ID = %s"), (patient_id,)),
+        columns=["id", "born", "gender", "BMI", "smoking"])
+    known = pd.DataFrame(
+        db.fetch_all(scoring.KNOWN_SQL.format(
+            one="AND d.Patient_ID = %s"), (patient_id,)),
+        columns=["id", "code"])
+    patients["born"] = pd.to_datetime(patients["born"])
+    patients["BMI"] = patients["BMI"].astype(float)
+    found = scoring.explain_one(
+        patients, known, DISEASES[disease][2], group["estimated_at"].date())
+    if not found or f"{found[0].risk:.1%}" != (
+            f"{estimate['risk_percent']:.1f}%"):
+        raise HTTPException(
+            409, "The patient's record has changed since this estimate, so "
+                 "its reasons can no longer be shown.")
+    row, average = found
+    return {"explanation": scoring.explanation(
+                estimate["name"], row, average),
+            "contributions": json.loads(row.shap)}
+
+
+@router.get("/patients/{patient_id}/risks/{disease}",
+            response_model=RiskEstimate, dependencies=CAN_VIEW)
+def disease_risk(patient_id: PatientIdDep, disease: DiseaseKey,
+                 db: DatabaseDep):
+    """One disease estimate with its reasons, including Low estimates."""
+    group = disease_estimates(db, patient_id)
+    estimate = next((e for e in group["estimates"] if e["risk"] == disease),
+                    None) if group else None
+    if not estimate:
+        raise HTTPException(
+            404, "There is no estimate: the disease is already recorded, or "
+                 "the patient could not be scored.")
+    if not estimate.get("reasons"):
+        estimate["reasons"] = low_reasons(
+            db, patient_id, disease, group, estimate)
+    return estimate
+
+
+# ------------------------------------------------------------
+# Reviews
+# ------------------------------------------------------------
+
+@router.get("/risk-reviews", response_model=Page[PendingReview])
+def pending_reviews(
+    user: RiskReviewerDep, db: DatabaseDep, audit: AuditDep, paging: PageDep,
+    risk: Annotated[
+        DiseaseKey | None, Query(description="Only this disease")] = None,
+    readmission_only: bool = False,
+    level: RiskLevel | None = None,
+):
+    """Medium and High results of the doctor's own patients that wait for a
+    review: High first, then by how far the risk is above average."""
+    if risk and readmission_only:
+        raise HTTPException(422, "Choose risk or readmission_only, not both.")
+    mine, mine_params = own_patients(user)
+    parts, params = [], []
+    for sql, column, wanted in (
+        (DISEASE_RESULTS, "r.Doctor_Review_Status", not readmission_only),
+        (READMISSION_RESULTS, "r.Doctor_Approval_Status", not risk),
+    ):
+        if not wanted:
+            continue
+        sql += (f" AND {column} = 'Pending' "
+                f"AND r.Patient_ID IN (SELECT mine.Patient_ID "
+                f"FROM ({mine}) mine)")
+        params += mine_params
+        if risk:
+            sql += " AND LEFT(d.ICD10_Code, 3) = %s"
+            params.append(DISEASES[risk][0])
+        parts.append(sql)
+    source = (f"({' UNION ALL '.join(parts)}) q "
+              "JOIN patients p ON p.Patient_ID = q.patient_id "
+              f"WHERE {not_deleted('p')} AND q.level IN ('Medium', 'High')")
+    if level:
+        source += " AND q.level = %s"
+        params.append(level)
+
+    # Written by the scoring script: "The average in the training data is".
+    average = ("CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(q.explanation, "
+               "'training data is ', -1), '%', 1) AS DECIMAL(6, 2))")
+    audit.record("VIEW", "Risks", "Listed results waiting for review", user,
+                 table="disease_risk_predictions")
+    page = db.fetch_page(
+        f"q.*, {average} AS average_percent, "
+        "CONCAT(p.First_Name, ' ', p.Last_Name) AS patient_name",
+        source,
+        f"q.level = 'High' DESC, q.risk_percent / {average} DESC, "
+        "q.result_id",
+        tuple(params), paging.page, paging.page_size, PATIENT_HINT)
+    for row in page["items"]:
+        row["risk"], row["name"] = risk_name(row["code"])
+    return page
+
+
+def own_result(db, user, audit, result_id: str) -> dict:
+    """Find a result; another doctor's patient gives the same 404."""
+    row = (db.fetch_one(
+               f"{DISEASE_RESULTS} AND r.Risk_Prediction_ID = %s",
+               (result_id,))
+           or db.fetch_one(f"{READMISSION_RESULTS} AND r.XAI_Result_ID = %s",
+                           (result_id,)))
+    if row:
+        mine, params = own_patients(user)
+        if db.fetch_one(
+            "SELECT p.Patient_ID FROM patients p "
+            f"JOIN ({mine}) mine ON mine.Patient_ID = p.Patient_ID "
+            f"WHERE p.Patient_ID = %s AND {not_deleted('p')}",
+            (*params, row["patient_id"]),
+        ):
+            return row
+    audit.record("UPDATE", "Risks", "Risk result refused", user,
+                 table="disease_risk_predictions", record_id=result_id,
+                 success=False)
+    raise HTTPException(404, "Result not found.")
+
+
+@router.post("/risk-reviews/{result_id}", response_model=ReviewSaved)
+def review_result(result_id: UUID, body: Review, user: RiskReviewerDep,
+                  db: DatabaseDep, audit: AuditDep):
+    """Approve or reject a result once. This never adds a diagnosis."""
+    row = own_result(db, user, audit, str(result_id))
+    disease, name = row["code"] is not None, risk_name(row["code"])[1]
+    by, session = user.username[:50], row["session_id"]
+
+    with db.transaction() as cursor:
+        # First, so that two reviews of one patient wait for each other.
+        cursor.execute(
+            "UPDATE patient_prediction_sessions_map SET Doctor_ID = %s, "
+            "Updated_By = %s, Record_Version = Record_Version + 1 "
+            "WHERE Prediction_Session_ID = %s",
+            (user.doctor_id, by, session))
+        if disease:
+            cursor.execute(
+                "UPDATE disease_risk_predictions "
+                "SET Doctor_Review_Status = %s, Doctor_Comments = %s, "
+                "Updated_By = %s, Record_Version = Record_Version + 1 "
+                "WHERE Risk_Prediction_ID = %s "
+                "AND Doctor_Review_Status = 'Pending'",
+                (body.decision, body.comments, by, row["result_id"]))
+        else:
+            cursor.execute(
+                "UPDATE explainable_ai_results "
+                "SET Doctor_Approval_Status = %s, Doctor_Feedback = %s, "
+                "Reviewed_By_Doctor = 1, Doctor_Name = %s, Updated_By = %s, "
+                "Record_Version = Record_Version + 1 "
+                "WHERE XAI_Result_ID = %s "
+                "AND Doctor_Approval_Status = 'Pending'",
+                (body.decision, body.comments, user.full_name[:100], by,
+                 row["result_id"]))
+        if cursor.rowcount != 1:
+            raise HTTPException(409, "This result was already reviewed.")
+
+        if disease:
+            # The session is reviewed when none of its results is waiting.
+            cursor.execute(
+                "UPDATE patient_prediction_sessions_map m "
+                "SET m.Prediction_Status = 'Reviewed', "
+                "m.Doctor_Reviewed = 1, m.Review_Date = NOW() "
+                "WHERE m.Prediction_Session_ID = %s AND NOT EXISTS ("
+                "SELECT 1 FROM disease_risk_predictions r "
+                "WHERE r.Prediction_Session_ID = %s "
+                "AND r.Doctor_Review_Status = 'Pending')",
+                (session, session))
+        else:
+            cursor.execute(
+                "UPDATE patient_explainable_ai_results_map "
+                "SET Doctor_Approval_Status = %s, Doctor_Feedback = %s, "
+                "Reviewed_By_Doctor = 1, Doctor_Name = %s, "
+                "Review_Date = NOW(), Updated_By = %s, "
+                "Record_Version = Record_Version + 1 "
+                "WHERE XAI_Result_ID = %s",
+                (body.decision, body.comments, user.full_name[:100], by,
+                 row["result_id"]))
+            cursor.execute(
+                "UPDATE patient_prediction_sessions_map "
+                "SET Prediction_Status = %s, Doctor_Feedback = %s, "
+                "Doctor_Reviewed = 1, Review_Date = NOW() "
+                "WHERE Prediction_Session_ID = %s",
+                (body.decision, body.comments, session))
+
+        # Unknown answers are saved as NULL, not as the table's defaults.
+        cursor.execute(
+            """
+            INSERT INTO ai_feedback (
+                AI_Feedback_ID, Patient_ID, Doctor_ID, Prediction_Session_ID,
+                AI_Model_Name, Model_Version, Prediction_Type,
+                Predicted_Disease, Predicted_Result, Prediction_Correct,
+                Feedback_Category, Feedback_Comments, Retraining_Required,
+                Explainability_Satisfactory, Bias_Detected, Reviewed_On,
+                Created_By
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NULL, %s, %s,
+                      NULL, %s, NULL, NOW(), %s)
+            """,
+            (str(uuid4()), row["patient_id"], user.doctor_id, session,
+             row["model"], row["model_version"],
+             "Disease Risk" if disease else "Readmission Risk",
+             name if disease else None,
+             f"{row['level']} risk of {name} ({row['risk_percent']}%)",
+             "Accurate" if body.decision == "Approved" else "Incorrect",
+             body.comments, body.explanation_helpful, by))
+        audit.record(
+            "UPDATE", "Risks", f"{body.decision} estimated risk of {name}",
+            user, table=("disease_risk_predictions" if disease
+                         else "explainable_ai_results"),
+            record_id=row["result_id"], cursor=cursor)
+    return {"result_id": row["result_id"], "review_status": body.decision}
+
+
+# ------------------------------------------------------------
+# Follow-ups
+# ------------------------------------------------------------
+
+FOLLOW_UP_COLUMNS = """
+    f.Care_Followup_Map_ID AS followup_id,
+    f.Followup_Number AS followup_number,
+    f.Planned_Followup_Date AS planned_date,
+    f.Followup_Type AS followup_type, f.Care_Purpose AS purpose,
+    f.Patient_Instructions AS patient_instructions,
+    f.Followup_Status AS status, f.AI_Risk_Level AS risk_level,
+    f.Doctor_ID AS doctor_id, f.Created_At AS created_at,
+    CONCAT(doc.First_Name, ' ', doc.Last_Name) AS doctor_name
+"""
+FOLLOW_UP_SOURCE = ("patient_care_followup_map f "
+                    "LEFT JOIN doctors doc ON doc.Doctor_ID = f.Doctor_ID")
+
+
+@router.get("/patients/{patient_id}/follow-ups",
+            response_model=Page[FollowUp])
+def list_follow_ups(patient_id: PatientIdDep, db: DatabaseDep,
+                    paging: PageDep):
+    return db.fetch_page(
+        FOLLOW_UP_COLUMNS,
+        f"{FOLLOW_UP_SOURCE} WHERE f.Patient_ID = %s "
+        f"AND {not_deleted('f')}",
+        "f.Planned_Followup_Date DESC, f.Care_Followup_Map_ID",
+        (patient_id,), paging.page, paging.page_size)
+
+
+@router.post("/patients/{patient_id}/follow-ups", response_model=FollowUp,
+             status_code=201)
+def plan_follow_up(patient_id: PatientIdDep, body: NewFollowUp,
+                   user: RiskReviewerDep, db: DatabaseDep, audit: AuditDep):
+    if body.planned_date < date.today():
+        raise HTTPException(422, "planned_date is in the past.")
+    result = {}
+    if body.result_id:
+        result = own_result(db, user, audit, str(body.result_id))
+        if result["patient_id"] != patient_id:
+            raise HTTPException(422, "result_id is about another patient.")
+
+    followup_id = str(uuid4())
+    with db.transaction() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO patient_care_followup_map (
+                Care_Followup_Map_ID, Patient_ID, Doctor_ID, Disease_ID,
+                Prediction_Session_ID, Followup_Number,
+                Planned_Followup_Date, Followup_Type, Care_Purpose,
+                Patient_Instructions, AI_Risk_Level, Readmission_Risk,
+                Created_By
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (followup_id, patient_id, user.doctor_id,
+             result.get("disease_id"), result.get("session_id"),
+             f"FU-{followup_id.replace('-', '')[:24]}", body.planned_date,
+             body.followup_type, body.purpose, body.patient_instructions,
+             result.get("level"),
+             result["risk_percent"] if result and result["code"] is None
+             else None,
+             user.username[:50]))
+        audit.record("INSERT", "Follow-ups", "Planned a follow-up", user,
+                     table="patient_care_followup_map",
+                     record_id=followup_id, cursor=cursor)
+    return db.fetch_one(
+        f"SELECT {FOLLOW_UP_COLUMNS} FROM {FOLLOW_UP_SOURCE} "
+        "WHERE f.Care_Followup_Map_ID = %s", (followup_id,))

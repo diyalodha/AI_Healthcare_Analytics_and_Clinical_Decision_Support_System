@@ -38,7 +38,7 @@ ROLES = (
      0, 0, 0, 1),
     ("Doctor", "Views own patients and reviews AI recommendations",
      1, 1, 1, 0),
-    ("Nurse", "Views patient records", 1, 0, 0, 0),
+    ("Nurse", "Views patient records and risk estimates", 1, 1, 0, 0),
     ("Data Analyst", "Views totals and trends only", 0, 0, 0, 0),
 )
 GRANTS = (

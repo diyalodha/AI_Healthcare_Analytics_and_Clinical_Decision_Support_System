@@ -86,6 +86,7 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 │   ├── tests/                Automated API tests
 │   ├── create_api_user.py    Creates the limited MySQL account
 │   ├── setup_login.py        Sets up roles and the first admin
+│   ├── setup_decision_support.py  Allows reviews and follow-ups
 │   ├── dataset_generator/
 │   │   ├── generators/
 │   │   ├── master_data/
@@ -220,7 +221,7 @@ With the database loaded, set up and start the API from the project root:
 .venv\Scripts\python.exe -m uvicorn backend.app.main:app
 ```
 
-The two setup scripts are run once. Then open http://127.0.0.1:8000/docs. See `documentation/API_Documentation.md` for the endpoints and roles.
+The two setup scripts are run once. After the risk predictions are saved (see `documentation/AI_Model_Documentation.md`), also run `backend.setup_decision_support` once. Then open http://127.0.0.1:8000/docs. See `documentation/API_Documentation.md` for the endpoints and roles.
 
 Run the tests with:
 
@@ -257,7 +258,9 @@ The repository includes:
 
 - A risk model for seven diseases and a readmission risk model, trained on real public data, with reasons for the risks they flag. See `documentation/AI_Model_Documentation.md`.
 
-Not built yet: clinical decision support and the frontend. AI predictions in the database come from the trained models only where `Created_By` is `ML_MODEL`; the others are synthetic examples.
+- Clinical decision support in the API: risk estimates with reasons, doctors' reviews and follow-ups. See `documentation/API_Documentation.md`.
+
+Not built yet: the frontend. AI predictions in the database come from the trained models only where `Created_By` is `ML_MODEL`; the others are synthetic examples.
 
 ## Future Enhancements
 

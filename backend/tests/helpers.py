@@ -12,6 +12,8 @@ def make_user(role, doctor_id=None, must_change_password=False):
         doctor_id=doctor_id, must_change_password=must_change_password,
         can_view_patients=role in ("Doctor", "Nurse"),
         can_manage_users=role == "Admin",
+        can_view_risks=role in ("Doctor", "Nurse"),
+        can_review_risks=role == "Doctor",
     )
 
 

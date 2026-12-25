@@ -193,7 +193,7 @@ def main() -> int:
     )
     common.print_details(results["app"])
 
-    common.save(bundle, {
+    common.save(NAME, bundle, {
         "target": "Readmitted within 30 days of leaving hospital",
         "data": {
             "name": "Diabetes 130-US Hospitals 1999-2008",

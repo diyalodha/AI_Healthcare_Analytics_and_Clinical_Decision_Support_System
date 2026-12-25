@@ -1,25 +1,28 @@
 """
-Train and test the multi-disease risk model.
+Train and test the seven disease risk models, one file per disease.
 
 Run from the project root (about 1 minute):
     .venv\\Scripts\\python.exe -m backend.ml.train_multi_disease_risk
+or for one disease only:
+    .venv\\Scripts\\python.exe -m backend.ml.train_multi_disease_risk stroke
 
 Data: the CDC's original 2023 health survey (BRFSS), real answers from
 433,323 US adults. No answers are invented, copied or rebalanced, and the
 synthetic project database is not used. People who did not answer one of
 the questions used here are left out, never filled in.
 
-For each of seven diseases, the model estimates whether a person has, or
-was ever told by a health professional that they have, the disease. It does not predict who will develop a disease, and
-it is not for clinical use.
+Each model estimates whether a person has, or was ever told by a health
+professional that they have, the disease. It does not predict who will
+develop a disease, and it is not for clinical use.
 
 Inputs: age, sex, BMI, smoking, and the other six diseases. A patient
 record in this project can supply all of them.
 
-This replaces the single-disease diabetes_risk_v1. An existing model is
-never overwritten.
+Together they are one version, multi_disease_risk_v1, which replaces the
+older diabetes_risk_v1. An existing model is never overwritten.
 """
 
+import argparse
 import sys
 
 from . import common  # first, because it limits the number of threads
@@ -51,6 +54,12 @@ DISEASES = {
     "COPD": ("CHCCOPD3", [1], [2]),
     "Asthma": ("ASTHMA3", [1], [2]),
     "KidneyDisease": ("CHCKDNY2", [1], [2]),
+}
+# File names in models/trained/multi_disease_risk_v1/.
+FILES = {
+    "Hypertension": "hypertension", "HeartDisease": "heart_disease",
+    "Stroke": "stroke", "Diabetes": "diabetes", "COPD": "copd",
+    "Asthma": "asthma", "KidneyDisease": "kidney_disease",
 }
 PERSONAL = ["Age", "Sex", "BMI", "Smoking"]
 # The risk curve bends at these BMI values and stays level outside them, so
@@ -121,8 +130,38 @@ def split(data: pd.DataFrame):
     return train, validation, test
 
 
+def model_name(disease: str) -> str:
+    return f"{NAME}/{FILES[disease]}"
+
+
+def load_models() -> tuple[dict, dict]:
+    """Return the seven models and their details, one entry per disease."""
+    loaded = {d: common.load(model_name(d)) for d in DISEASES}
+    details = [part for _, part in loaded.values()]
+    shared = {k: details[0][k] for k in (
+        "trained_on", "seed", "packages", "target", "data", "input_range")}
+    # Patients are prepared once for all models, so these must agree.
+    for part in details:
+        if any(part[k] != shared[k] for k in ("data", "input_range")):
+            raise SystemExit("STOPPED: the disease models were not trained "
+                             "on the same data.")
+    shared["results"] = {d: part["results"]
+                         for d, (_, part) in loaded.items()}
+    shared["model_sha256"] = ", ".join(
+        f"{FILES[d]} {part['model_sha256']}"
+        for d, (_, part) in loaded.items())
+    return {"name": NAME, "diseases": {
+        d: bundle for d, (bundle, _) in loaded.items()}}, shared
+
+
 def main() -> int:
-    common.stop_if_saved(NAME)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("disease", nargs="?", choices=FILES.values(),
+                        help="train only this one (default: all seven)")
+    only = parser.parse_args().disease
+    diseases = [d for d in DISEASES if only in (None, FILES[d])]
+    for disease in diseases:
+        common.stop_if_saved(model_name(disease))
     print("Reading the survey...", flush=True)
     data, took_part = load_data()
     train, validation, test = split(data)
@@ -136,7 +175,7 @@ def main() -> int:
     age = pd.cut(data.loc[test, "Age"], [0, 5, 9, 13],
                  labels=["18-44", "45-64", "65+"]).astype(str)
     results, bundles = {}, {}
-    for disease in DISEASES:
+    for disease in diseases:
         features = inputs_for(disease)
         x, y = data[features], data[disease].astype(int)
         model = logistic_regression(features).fit(x.loc[train], y[train])
@@ -181,7 +220,8 @@ def main() -> int:
         print(f"  {disease:15}"
               + ", ".join(f"{name} {share:.0%}" for name, share in top))
 
-    common.save({"name": NAME, "diseases": bundles}, {
+    print()
+    details = {
         "target": "Has, or was ever told of, the disease (self-reported)",
         "data": {
             "name": "CDC BRFSS 2023", "sha256": cdc_survey.DATA_SHA256,
@@ -193,8 +233,10 @@ def main() -> int:
         },
         "input_range": {"BMI": [float(data["BMI"].min()),
                                 float(data["BMI"].max())]},
-        "results": results,
-    })
+    }
+    for disease in diseases:
+        common.save(model_name(disease), bundles[disease],
+                    {**details, "results": results[disease]})
     return 0
 
 

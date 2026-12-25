@@ -206,20 +206,22 @@ def stop_if_saved(name: str) -> None:
                          "changed.")
 
 
-def save(bundle: dict, details: dict) -> None:
-    name = bundle["name"]
+def save(name: str, bundle: dict, details: dict) -> None:
+    """Save a model and its results; the name may include a folder."""
     model_file = MODEL_DIR / f"{name}.joblib"
+    model_file.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(bundle, model_file)
     details = {
         "name": name, "trained_on": date.today().isoformat(),
-        "not_for_clinical_use": True, **details, "seed": SEED,
-        "model_sha256": hashlib.sha256(model_file.read_bytes()).hexdigest(),
+        "not_for_clinical_use": True, "seed": SEED,
         "packages": {p: version(p) for p in (
             "scikit-learn", "pandas", "numpy", "joblib")},
+        **details,
+        "model_sha256": hashlib.sha256(model_file.read_bytes()).hexdigest(),
     }
     (MODEL_DIR / f"{name}.json").write_text(
         json.dumps(details, indent=2) + "\n", encoding="utf-8")
-    print(f"\nSaved models/trained/{name}.joblib and {name}.json")
+    print(f"Saved models/trained/{name}.joblib and .json")
 
 
 def load(name: str) -> tuple[dict, dict]:

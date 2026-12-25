@@ -1,20 +1,26 @@
 # AI Model Documentation
 
-The project's aim is to help doctors notice patients at risk early and see why. Two models do this, trained on real public medical data. They support a doctor's decision and do not make a diagnosis.
+The project's aim is to help doctors notice patients at risk early and see why. Seven disease models and one readmission model do this, trained on real public medical data. They support a doctor's decision and do not make a diagnosis.
 
 **For academic use only. The models have not been clinically validated.**
 
-## The two models
+## The models
 
-| | Multi-disease risk (`multi_disease_risk_v1`) | Readmission risk (`readmission_risk_v1`) |
+| | Disease risk (`multi_disease_risk_v1`) | Readmission risk (`readmission_risk_v1`) |
 |---|---|---|
 | Question | Which of seven diseases may this person already have? | Will this patient with diabetes be readmitted within 30 days? |
 | Data | [CDC BRFSS 2023 health survey](https://www.cdc.gov/brfss/annual_data/annual_2023.html), original file | [Diabetes 130-US Hospitals, 1999-2008](https://doi.org/10.24432/C5230J) |
 | Real records used | 370,273 people | 99,340 hospital stays of 69,987 patients |
 | Inputs | Age, sex, BMI, smoking and the other six diseases | Hospital stays in the year before, days in hospital, age, emergency admission, sex |
-| Method | One logistic regression per disease | Logistic regression |
+| Method | Seven separate logistic regressions, one per disease | Logistic regression |
 
-An earlier model, `diabetes_risk_v1`, covered diabetes only. The multi-disease model replaces it.
+An earlier model, `diabetes_risk_v1`, covered diabetes only. The seven disease models replace it.
+
+### Files
+
+Each disease has its own model file (`.joblib`) and results file (`.json`) in `models/trained/multi_disease_risk_v1/`, for example `stroke.joblib` and `stroke.json`. Together the seven are one version. The scores first saved in the database came from a single file holding the same seven models, `multi_disease_risk_v1.joblib`; `backend/ml/split_disease_models.py` copied them into separate files and confirmed identical results for all 370,273 people.
+
+If a disease model is changed, give the set a new version instead of replacing v1, so that saved predictions can always be traced to the model that made them.
 
 ## Diseases covered
 
@@ -64,6 +70,7 @@ For diseases, High means a higher estimated risk than 90% of the people in the t
 
 - **Only inputs a patient record can supply.** The survey also asks about income and general health, for example, but this project's records do not hold that.
 - **A disease is never its own input.** The model for stroke, for example, uses the other six diseases but not stroke.
+- **Separate models instead of one combined model.** A combined model that predicts all seven diseases at once cannot use a patient's other diseases as inputs. In a comparison on the validation data, one neural network for all seven scored 0.02 to 0.07 lower AUC than the separate models.
 - **Logistic regression instead of gradient boosting.** Gradient boosting scored at most 0.01 higher, and logistic regression can be explained exactly.
 - **Extreme BMI.** All values above 45 are treated the same, so a few unlikely answers (up to 99) cannot distort the results. No rows were removed for this.
 
@@ -72,6 +79,8 @@ For diseases, High means a higher estimated risk than 90% of the people in the t
 Predictions come with SHAP values: how much each input raised or lowered that patient's risk. For logistic regression they are calculated exactly, and the script checks that they add up to the prediction. Example wording:
 
 > Estimated risk of COPD: 31.2%. The average in the training data is 7.6%. Raises the risk: current smoker; age 80 or older; BMI 45.7. Lowers the risk: no asthma recorded; no high blood pressure recorded; male; no coronary heart disease recorded.
+
+Reasons are saved for Medium and High disease results and for readmission. For Low disease results, the API works them out on request.
 
 The reasons describe how the model works. They do not prove a cause.
 
@@ -118,12 +127,13 @@ Then, from the project root:
 
 ```powershell
 .venv\Scripts\python.exe -m backend.ml.train_multi_disease_risk
+.venv\Scripts\python.exe -m backend.ml.train_multi_disease_risk stroke    # or only one disease
 .venv\Scripts\python.exe -m backend.ml.train_readmission_risk
 .venv\Scripts\python.exe -m backend.ml.predict_patients
 .venv\Scripts\python.exe -m backend.ml.predict_patients --apply
 ```
 
-Each training script takes about a minute and never replaces a saved model. Without `--apply`, the last script changes nothing. The full results are in `models/trained/*.json`; Git ignores the model files, which training recreates.
+Each training script takes about a minute and never replaces a saved model. Without `--apply`, the last script changes nothing. The full results are in the `.json` files in `models/trained/`; Git ignores the model files, which training recreates.
 
 ## Data credits
 

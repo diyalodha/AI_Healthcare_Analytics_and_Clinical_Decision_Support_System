@@ -1,0 +1,207 @@
+{
+  "name": "multi_disease_risk_v1/kidney_disease",
+  "trained_on": "2026-12-24",
+  "not_for_clinical_use": true,
+  "seed": 42,
+  "packages": {
+    "scikit-learn": "1.9.1",
+    "pandas": "3.1.2",
+    "numpy": "2.4.6",
+    "joblib": "1.6.0"
+  },
+  "target": "Has, or was ever told of, the disease (self-reported)",
+  "data": {
+    "name": "CDC BRFSS 2023",
+    "sha256": "d1ab80e4806a1d07bd3e40ec78c971ad9ff920f3ea5f6049780aeaa41ff31f43",
+    "url": "https://www.cdc.gov/brfss/annual_data/annual_2023.html",
+    "file": "datasets/external/cdc_brfss_2023/LLCP2023XPT.zip",
+    "rows": 433323,
+    "rows_used": 370273,
+    "train": 222163,
+    "validation": 74055,
+    "test": 74055
+  },
+  "input_range": {
+    "BMI": [
+      12.02,
+      99.84
+    ]
+  },
+  "results": {
+    "features": [
+      "Age",
+      "Sex",
+      "BMI",
+      "Smoking",
+      "Hypertension",
+      "HeartDisease",
+      "Stroke",
+      "Diabetes",
+      "COPD",
+      "Asthma"
+    ],
+    "model_used": "logistic_regression",
+    "validation_auc": {
+      "logistic_regression": 0.7961754936631121,
+      "gradient_boosting": 0.7980025243012828
+    },
+    "threshold": 0.04504828928561517,
+    "cutoffs": [
+      0.03559330256991901,
+      0.11609708975796602
+    ],
+    "test": {
+      "rows": 74055,
+      "actual_rate": 0.04782931604888259,
+      "auc": 0.7888094736674617,
+      "auc_95_percent_range": [
+        0.7815573143781616,
+        0.7956002660529018
+      ],
+      "average_precision": 0.176042509145094,
+      "log_loss": 0.16540084732507945,
+      "brier_score": 0.04232918223148354,
+      "brier_score_if_always_average": 0.04554167257517869,
+      "recall": 0.7470355731225297,
+      "precision": 0.11016278779299721,
+      "f1": 0.1920104495482747,
+      "specificity": 0.6968927715456724,
+      "accuracy": 0.6992910674498684,
+      "accuracy_if_always_no": 0.9521706839511174,
+      "flagged": 0.3243400175545203,
+      "confusion": {
+        "true_positive": 2646,
+        "false_positive": 21373,
+        "true_negative": 49140,
+        "false_negative": 896
+      }
+    },
+    "calibration": [
+      {
+        "rows": 7406,
+        "predicted": 0.006535807618826519,
+        "actual": 0.004725897920604915
+      },
+      {
+        "rows": 7406,
+        "predicted": 0.008865737270704941,
+        "actual": 0.008236564947339995
+      },
+      {
+        "rows": 7405,
+        "predicted": 0.012356065390967145,
+        "actual": 0.012018906144496962
+      },
+      {
+        "rows": 7405,
+        "predicted": 0.01665941825030282,
+        "actual": 0.015259959486833221
+      },
+      {
+        "rows": 7406,
+        "predicted": 0.021879821544664474,
+        "actual": 0.022684310018903593
+      },
+      {
+        "rows": 7406,
+        "predicted": 0.030607770576159137,
+        "actual": 0.030245746691871456
+      },
+      {
+        "rows": 7404,
+        "predicted": 0.04195580240392268,
+        "actual": 0.039978390059427334
+      },
+      {
+        "rows": 7406,
+        "predicted": 0.05999846992028464,
+        "actual": 0.06400216041047799
+      },
+      {
+        "rows": 7405,
+        "predicted": 0.08981807326714604,
+        "actual": 0.09669142471303173
+      },
+      {
+        "rows": 7406,
+        "predicted": 0.1901720778101826,
+        "actual": 0.1844450445584661
+      }
+    ],
+    "levels": [
+      {
+        "level": "Low",
+        "rows": 44317,
+        "share": 0.5984335966511377,
+        "actual_rate": 0.015456822438341946
+      },
+      {
+        "level": "Medium",
+        "rows": 22300,
+        "share": 0.30112754034163797,
+        "actual_rate": 0.06681614349775784
+      },
+      {
+        "level": "High",
+        "rows": 7438,
+        "share": 0.10043886300722436,
+        "actual_rate": 0.1837859639688088
+      }
+    ],
+    "groups": [
+      {
+        "group": "Female",
+        "rows": 37827,
+        "actual_rate": 0.05054590636317974,
+        "auc": 0.777380424316596,
+        "recall": 0.7531380753138075,
+        "flagged": 0.350939804901261
+      },
+      {
+        "group": "Male",
+        "rows": 36228,
+        "actual_rate": 0.044992823230650326,
+        "auc": 0.8007996933756587,
+        "recall": 0.7398773006134969,
+        "flagged": 0.2965661918957712
+      },
+      {
+        "group": "18-44",
+        "rows": 22084,
+        "actual_rate": 0.012361890961782286,
+        "auc": 0.7169751526727365,
+        "recall": 0.10989010989010989,
+        "flagged": 0.01983336352110125
+      },
+      {
+        "group": "45-64",
+        "rows": 23512,
+        "actual_rate": 0.038618577747533175,
+        "auc": 0.7477192304274243,
+        "recall": 0.5682819383259912,
+        "flagged": 0.21078598162640355
+      },
+      {
+        "group": "65+",
+        "rows": 28459,
+        "actual_rate": 0.08296145331880951,
+        "auc": 0.721883289159107,
+        "recall": 0.8894536213468869,
+        "flagged": 0.6544502617801047
+      }
+    ],
+    "importance": {
+      "Age": 0.29223715793085236,
+      "Hypertension": 0.26497700733066243,
+      "Diabetes": 0.13966961950514756,
+      "HeartDisease": 0.07445025078955649,
+      "Sex": 0.06742434604284349,
+      "COPD": 0.04337960691040387,
+      "BMI": 0.03707519068299569,
+      "Asthma": 0.03691663784642385,
+      "Stroke": 0.02351666152535081,
+      "Smoking": 0.020353521435763574
+    }
+  },
+  "model_sha256": "30caa02190fdf36ef655b5171863ce92ba17a2ade16947c5bc87edff5cc76995"
+}

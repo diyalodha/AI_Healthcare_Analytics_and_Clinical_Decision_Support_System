@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 
 from .auth import current_user
 from .database import DatabaseBusy
-from .routers import auth, doctors, health, patients, users
+from .routers import auth, doctors, health, patients, risks, users
 from .security import LoginNotConfigured
 
 
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Healthcare AI Analytics API",
-    version="0.2.0",
+    version="0.3.0",
     description=(
         "Access to synthetic healthcare data. For academic "
         "demonstration only; not for clinical use."
@@ -35,7 +35,8 @@ app.include_router(health.router)
 app.include_router(auth.router, prefix="/api/v1")
 
 # Everything below needs a login; some routes also check the role.
-for router in (patients.router, doctors.router, users.router):
+for router in (patients.router, risks.router, doctors.router,
+               users.router):
     app.include_router(
         router, prefix="/api/v1", dependencies=[Depends(current_user)]
     )
