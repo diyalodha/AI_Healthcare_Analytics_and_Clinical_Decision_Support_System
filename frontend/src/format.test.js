@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  age, averageIn, comparedWithAverage, day, reasonList,
+} from "./format.js";
+
+const explanation = "Estimated risk of COPD: 31.2%. The average in the "
+  + "training data is 7.6%. Raises the risk: current smoker; BMI 45.7. "
+  + "Lowers the risk: no asthma recorded.";
+
+test("reasons use the words of the explanation, strongest first", () => {
+  const list = reasonList({
+    explanation,
+    contributions: { Asthma: -0.3, Smoking: 1.1, BMI: 0.2, Sex: 0.01 },
+  });
+  assert.deepEqual(list.map((r) => r.label),
+    ["Current smoker", "No asthma recorded", "BMI 45.7"]);
+  assert.equal(list[0].odds.toFixed(2), "3.00");
+});
+
+test("words that do not fit the numbers are never mixed up", () => {
+  const list = reasonList({
+    explanation, contributions: { Smoking: 1.1, Asthma: -0.3 },
+  });
+  assert.deepEqual(list.map((r) => r.label), ["Smoking", "Asthma"]);
+});
+
+test("no reasons", () => {
+  const none = "Raises the risk: none. Lowers the risk: none.";
+  assert.deepEqual(
+    reasonList({ explanation: none, contributions: { Sex: 0.01 } }), []);
+});
+
+test("age counts completed years", () => {
+  const today = new Date(2026, 11, 25);
+  assert.equal(age("2008-12-25", today), 18);
+  assert.equal(age("2008-12-26", today), 17);
+});
+
+test("a date stays on the same day in every time zone", () => {
+  assert.equal(day("2026-01-02"), "2 Jan 2026");
+});
+
+test("comparison with the average", () => {
+  assert.equal(averageIn(explanation), 7.6);
+  assert.equal(comparedWithAverage(53.6, 4.2), "12.8 times the average");
+  assert.equal(comparedWithAverage(4.2, 4.2), "about average");
+  assert.equal(comparedWithAverage(1, 4.2), "below average");
+});

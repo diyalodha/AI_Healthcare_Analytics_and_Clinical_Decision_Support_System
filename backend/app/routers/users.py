@@ -10,7 +10,7 @@ from mysql.connector import errorcode
 from ..auth import AuditDep, UserManagerDep
 from ..dependencies import DatabaseDep, PageDep, not_deleted
 from ..schemas import (
-    AuditEntry, NewUser, Page, PasswordReset, User, UserStatus,
+    AuditEntry, NewUser, Page, PasswordReset, User, UserNames, UserStatus,
 )
 from ..security import hash_password
 
@@ -83,6 +83,36 @@ def create_user(body: NewUser, manager: UserManagerDep, db: DatabaseDep,
                 409, "This username or email is already in use.") from None
         raise
     return find_user(db, user_id)
+
+
+@router.patch("/users/{user_id}", response_model=User)
+def rename_user(user_id: UUID, body: UserNames, manager: UserManagerDep,
+                db: DatabaseDep, audit: AuditDep):
+    """Change the username or full name. The user stays logged in."""
+    user = find_user(db, str(user_id))
+    changes = [(column, user[field], new) for column, field, new in (
+        ("Username", "username", body.username),
+        ("Full_Name", "full_name", body.full_name),
+    ) if new and new != user[field]]
+    try:
+        with db.transaction() as cursor:
+            for column, old, new in changes:
+                cursor.execute(
+                    f"UPDATE users SET {column} = %s, Updated_By = %s "
+                    "WHERE User_ID = %s",
+                    (new, manager.username[:50], user["user_id"]))
+                # The old name explains earlier entries in the audit log.
+                audit.record(
+                    "UPDATE", "Users",
+                    f"Changed {column.lower().replace('_', ' ')} "
+                    f"from {old} to {new}", manager, table="users",
+                    record_id=user["user_id"], cursor=cursor)
+    except mysql.connector.IntegrityError as error:
+        if error.errno == errorcode.ER_DUP_ENTRY:
+            raise HTTPException(
+                409, "This username is already in use.") from None
+        raise
+    return find_user(db, user["user_id"])
 
 
 @router.patch("/users/{user_id}/status", response_model=User)

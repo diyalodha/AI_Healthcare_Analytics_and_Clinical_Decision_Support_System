@@ -8,8 +8,9 @@ doctor's opinion of an estimate; it never adds or changes a diagnosis.
 import json
 import logging
 import re
+from collections import Counter
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -19,10 +20,9 @@ from ..dependencies import (
     DatabaseDep, PageDep, PatientIdDep, not_deleted, own_patients,
 )
 from ..schemas import (
-    DiseaseKey, FollowUp, NewFollowUp, Page, PatientRisks, PendingReview,
-    Review, ReviewSaved, RiskEstimate, RiskLevel,
+    DiseaseKey, FollowUp, NewFollowUp, Page, PatientRisks, Review,
+    ReviewList, ReviewSaved, RiskEstimate, RiskKey,
 )
-from .patients import PATIENT_HINT
 
 
 logger = logging.getLogger(__name__)
@@ -44,6 +44,8 @@ BY_WORDING = {wording: key for key, (_, wording, _) in DISEASES.items()}
 READMISSION = "readmission within 30 days"
 # One entry of Prediction_Result, such as "stroke 1.2% (Low)".
 ESTIMATE = re.compile(r"(.+) ([\d.]+)% \((Low|Medium|High)\)")
+# Written into every explanation by the scoring script.
+AVERAGE = re.compile(r"average in the training data is ([\d.]+)%")
 
 
 def from_model(alias: str) -> str:
@@ -220,56 +222,51 @@ def disease_risk(patient_id: PatientIdDep, disease: DiseaseKey,
 # Reviews
 # ------------------------------------------------------------
 
-@router.get("/risk-reviews", response_model=Page[PendingReview])
+@router.get("/risk-reviews", response_model=ReviewList)
 def pending_reviews(
     user: RiskReviewerDep, db: DatabaseDep, audit: AuditDep, paging: PageDep,
     risk: Annotated[
-        DiseaseKey | None, Query(description="Only this disease")] = None,
-    readmission_only: bool = False,
-    level: RiskLevel | None = None,
+        RiskKey | None, Query(description="Only this risk")] = None,
+    level: Literal["Medium", "High"] | None = None,
 ):
     """Medium and High results of the doctor's own patients that wait for a
     review: High first, then by how far the risk is above average."""
-    if risk and readmission_only:
-        raise HTTPException(422, "Choose risk or readmission_only, not both.")
-    mine, mine_params = own_patients(user)
-    parts, params = [], []
-    for sql, column, wanted in (
-        (DISEASE_RESULTS, "r.Doctor_Review_Status", not readmission_only),
-        (READMISSION_RESULTS, "r.Doctor_Approval_Status", not risk),
-    ):
-        if not wanted:
-            continue
-        sql += (f" AND {column} = 'Pending' "
-                f"AND r.Patient_ID IN (SELECT mine.Patient_ID "
-                f"FROM ({mine}) mine)")
-        params += mine_params
-        if risk:
-            sql += " AND LEFT(d.ICD10_Code, 3) = %s"
-            params.append(DISEASES[risk][0])
-        parts.append(sql)
-    source = (f"({' UNION ALL '.join(parts)}) q "
-              "JOIN patients p ON p.Patient_ID = q.patient_id "
-              f"WHERE {not_deleted('p')} AND q.level IN ('Medium', 'High')")
-    if level:
-        source += " AND q.level = %s"
-        params.append(level)
-
-    # Written by the scoring script: "The average in the training data is".
-    average = ("CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(q.explanation, "
-               "'training data is ', -1), '%', 1) AS DECIMAL(6, 2))")
+    mine, params = own_patients(user)
+    waiting = " UNION ALL ".join(
+        f"{sql} AND {column} = 'Pending' AND r.Patient_ID IN "
+        f"(SELECT mine.Patient_ID FROM ({mine}) mine)"
+        for sql, column in (
+            (DISEASE_RESULTS, "r.Doctor_Review_Status"),
+            (READMISSION_RESULTS, "r.Doctor_Approval_Status")))
     audit.record("VIEW", "Risks", "Listed results waiting for review", user,
                  table="disease_risk_predictions")
-    page = db.fetch_page(
-        f"q.*, {average} AS average_percent, "
-        "CONCAT(p.First_Name, ' ', p.Last_Name) AS patient_name",
-        source,
-        f"q.level = 'High' DESC, q.risk_percent / {average} DESC, "
-        "q.result_id",
-        tuple(params), paging.page, paging.page_size, PATIENT_HINT)
-    for row in page["items"]:
+    # One doctor has at most a few thousand results. Reading them once is
+    # faster than separate queries for the page, its total and the counts.
+    rows = db.fetch_all(
+        f"""
+        SELECT q.*, CONCAT(p.First_Name, ' ', p.Last_Name) AS patient_name
+        FROM ({waiting}) q JOIN patients p ON p.Patient_ID = q.patient_id
+        WHERE {not_deleted('p')} AND q.level IN ('Medium', 'High')
+        """, (*params, *params))
+    for row in rows:
         row["risk"], row["name"] = risk_name(row["code"])
-    return page
+        row["average_percent"] = float(
+            AVERAGE.search(row["explanation"]).group(1))
+    counts = Counter((row["risk"], row["level"]) for row in rows)
+
+    rows = [row for row in rows if risk in (None, row["risk"])
+            and level in (None, row["level"])]
+    rows.sort(key=lambda row: (
+        row["level"] != "High",
+        -float(row["risk_percent"]) / row["average_percent"],
+        row["result_id"]))
+    start = (paging.page - 1) * paging.page_size
+    return {
+        "items": rows[start:start + paging.page_size], "total": len(rows),
+        "page": paging.page, "page_size": paging.page_size,
+        "counts": [{"risk": key, "level": found, "count": count}
+                   for (key, found), count in sorted(counts.items())],
+    }
 
 
 def own_result(db, user, audit, result_id: str) -> dict:
@@ -299,6 +296,8 @@ def review_result(result_id: UUID, body: Review, user: RiskReviewerDep,
                   db: DatabaseDep, audit: AuditDep):
     """Approve or reject a result once. This never adds a diagnosis."""
     row = own_result(db, user, audit, str(result_id))
+    if row["level"] == "Low":
+        raise HTTPException(422, "Low results need no review.")
     disease, name = row["code"] is not None, risk_name(row["code"])[1]
     by, session = user.username[:50], row["session_id"]
 

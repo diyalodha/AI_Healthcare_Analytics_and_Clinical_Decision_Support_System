@@ -26,6 +26,8 @@ Authorization: Bearer <token>
 | Nurse | All patients | All patients | No | No |
 | Data Analyst | No | No | No | No |
 
+Every role can see the analytics, which contain only totals and model results.
+
 A doctor's own patients are those the doctor has admitted, diagnosed or prescribed for.
 
 ## Endpoints
@@ -48,20 +50,23 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/patients/{patient_id}/vital-signs` | Vital signs | Doctor, Nurse |
 | GET | `/patients/{patient_id}/risks` | All risk estimates; Medium and High disease results and readmission include reasons | Doctor, Nurse |
 | GET | `/patients/{patient_id}/risks/{disease}` | One disease estimate with its reasons, including Low | Doctor, Nurse |
-| GET | `/risk-reviews` | Results waiting for review; filter by `risk`, `readmission_only`, `level` | Doctor |
+| GET | `/risk-reviews` | Results waiting for review, with counts; filter by `risk`, `level` | Doctor |
 | POST | `/risk-reviews/{result_id}` | Approve or reject a result | Doctor |
 | GET | `/patients/{patient_id}/follow-ups` | Planned follow-ups | Doctor, Nurse |
 | POST | `/patients/{patient_id}/follow-ups` | Plan a follow-up | Doctor |
+| GET | `/analytics/totals` | Patients by age, and Medium and High results by risk; counted again after ten minutes | Logged in |
+| GET | `/analytics/models` | Test results of each model | Logged in |
 | GET | `/departments` | Departments | Logged in |
 | GET | `/doctors` | List doctors; filter by `search`, `specialization`, `department_id` | Logged in |
 | GET | `/doctors/{doctor_id}` | Doctor details | Logged in |
 | GET | `/users` | List accounts | Admin |
 | POST | `/users` | Create an account | Admin |
+| PATCH | `/users/{user_id}` | Change the username or full name | Admin |
 | PATCH | `/users/{user_id}/status` | Activate or deactivate an account | Admin |
 | POST | `/users/{user_id}/reset-password` | Set a temporary password | Admin |
 | GET | `/audit-log` | Audit log; filter by `username`, `record_id`, `action_type` | Admin |
 
-Except for `/departments`, lists are returned in pages. Use `page` (from 1) and `page_size` (1 to 100, default 20). The response contains `items`, `total`, `page` and `page_size`.
+Except for `/departments` and the analytics, lists are returned in pages. Use `page` (from 1) and `page_size` (1 to 100, default 20). The response contains `items`, `total`, `page` and `page_size`.
 
 ## Clinical decision support
 
@@ -84,6 +89,10 @@ Setup, once, after `backend.setup_login` and after the predictions are saved:
 ```powershell
 .venv\Scripts\python.exe -m backend.setup_decision_support
 ```
+
+## Website
+
+If `frontend/dist` has been built, the API also serves the website at http://127.0.0.1:8000. The website keeps the login token for the current browser tab only. It hides pages a role cannot use, but the API makes the actual decision for every request.
 
 ## Errors
 

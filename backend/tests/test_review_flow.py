@@ -53,7 +53,8 @@ def test_list_order_filters_and_ownership(doctor, new_user):  # noqa: F811
     assert {r["risk"] for r in waiting(token, risk="stroke")["items"]} <= {
         "stroke"}
     assert {r["risk"] for r in waiting(
-        token, readmission_only=True)["items"]} <= {"readmission"}
+        token, risk="readmission")["items"]} <= {"readmission"}
+    assert sum(c["count"] for c in page["counts"]) == page["total"]
     for patient in {r["patient_id"] for r in rows}:
         assert client.get(f"/api/v1/patients/{patient}/risks",
                           headers=token).status_code == 200
@@ -107,13 +108,26 @@ def test_session_is_reviewed_after_its_last_result(doctor):
             "s": "Reviewed" if done else "Generated", "d": int(done)}
 
 
-def test_reviewing_a_readmission_result(new_user):  # noqa: F811
-    row = one(
+def readmission(level):
+    return one(
         "SELECT x.XAI_Result_ID AS id, d.Doctor_ID AS doctor "
         "FROM explainable_ai_results x "
         "JOIN diagnoses d ON d.Patient_ID = x.Patient_ID "
-        "WHERE x.Created_By = 'ML_MODEL' "
-        "AND x.Doctor_Approval_Status = 'Pending' LIMIT 1")
+        "JOIN prediction_sessions s "
+        "ON s.Prediction_Session_ID = x.Prediction_Session_ID "
+        "WHERE x.Created_By = 'ML_MODEL' AND s.Risk_Level = %s "
+        "AND x.Doctor_Approval_Status = 'Pending' LIMIT 1", level)
+
+
+def test_low_results_need_no_review(new_user):  # noqa: F811
+    row = readmission("Low")
+    token = headers(new_user("Doctor", row["doctor"])[0], FINAL)
+    assert client.post(f"{REVIEWS}/{row['id']}", headers=token, json={
+        "decision": "Approved"}).status_code == 422
+
+
+def test_reviewing_a_readmission_result(new_user):  # noqa: F811
+    row = readmission("Medium")
     token = headers(new_user("Doctor", row["doctor"])[0], FINAL)
     assert client.post(f"{REVIEWS}/{row['id']}", headers=token, json={
         "decision": "Approved", "explanation_helpful": True,

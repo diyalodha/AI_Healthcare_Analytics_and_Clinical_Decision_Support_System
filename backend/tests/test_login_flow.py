@@ -144,6 +144,27 @@ def test_deactivated_user_is_logged_out(new_user, admin):
     assert log_in(username, FINAL).status_code == 200
 
 
+def test_renaming_a_user(new_user, admin):
+    username, user_id = new_user()
+    token = headers(username, FINAL)
+    url, new = f"/api/v1/users/{user_id}", f"r-{uuid4().hex[:12]}"
+    changed = client.patch(url, headers=admin, json={
+        "username": new, "full_name": " New Name "})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["full_name"] == "New Name"
+    # Still logged in; the next login needs the new name.
+    assert client.get("/api/v1/auth/me",
+                      headers=token).json()["username"] == new
+    assert log_in(username, FINAL).status_code == 401
+    assert log_in(new, FINAL).status_code == 200
+    assert client.patch(url, headers=admin,
+                        json={"username": ADMIN}).status_code == 409
+    entries = client.get("/api/v1/audit-log", headers=admin, params={
+        "record_id": user_id, "action_type": "UPDATE"}).json()["items"]
+    assert f"Changed username from {username} to {new}" in {
+        e["action_description"] for e in entries}
+
+
 def test_admin_cannot_lock_themselves_out(admin):
     own_id = client.get("/api/v1/auth/me", headers=admin).json()["user_id"]
     assert client.patch(f"/api/v1/users/{own_id}/status", headers=admin,

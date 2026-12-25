@@ -3,6 +3,7 @@
 import jwt
 import mysql.connector
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.app.auth import Audit, logged_in_user
@@ -14,6 +15,7 @@ from backend.app.schemas import NewUser
 from backend.app.security import (
     create_token, hash_password, read_token, verify_password,
 )
+from backend.app.website import add_website
 from backend.tests.helpers import FakeDatabase, RecordingAudit, make_user
 
 
@@ -147,6 +149,7 @@ def test_only_admins_manage_users(client_with, role):
     client = client_with(FakeDatabase(), make_user(role))
     for method, path in (
         ("GET", "/users"), ("POST", "/users"), ("GET", "/audit-log"),
+        ("PATCH", f"/users/{PATIENT}"),
         ("PATCH", f"/users/{PATIENT}/status"),
         ("POST", f"/users/{PATIENT}/reset-password"),
     ):
@@ -183,6 +186,37 @@ def test_invalid_new_users(client_with, change):
     response = client_with(FakeDatabase(), make_user("Admin")).post(
         "/api/v1/users", json=body | change)
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"username": "has space"}, {"full_name": "  "}])
+def test_invalid_new_names(client_with, body):
+    assert client_with(FakeDatabase(), make_user("Admin")).patch(
+        f"/api/v1/users/{PATIENT}", json=body).status_code == 422
+
+
+@pytest.mark.parametrize("role", ["Admin", "Doctor", "Nurse", "Data Analyst"])
+def test_every_role_sees_totals_and_model_results(client_with, role):
+    client = client_with(FakeDatabase(), make_user(role))
+    assert client.get("/api/v1/analytics/totals").json()["patients"] == 0
+    models = client.get("/api/v1/analytics/models").json()
+    assert len(models) == 8
+    assert all(m["auc_low"] < m["auc"] < m["auc_high"] for m in models)
+
+
+def test_website_never_answers_for_the_api(tmp_path):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<p>site</p>")
+    site = FastAPI()
+    add_website(site, tmp_path)
+    client = TestClient(site)
+    for path in ("/", "/patients/1", "/../../.env", "/%2e%2e/.env"):
+        response = client.get(path)
+        assert response.text == "<p>site</p>"
+        assert "default-src 'self'" in response.headers[
+            "Content-Security-Policy"]
+    assert client.get("/api/v1/unknown").status_code == 404
+    assert client.get("/assets/%2e%2e/index.html").status_code == 404
 
 
 def test_full_name_is_trimmed():

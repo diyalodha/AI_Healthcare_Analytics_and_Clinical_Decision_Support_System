@@ -1,0 +1,80 @@
+// Turns values from the API into text. Tested in format.test.js.
+
+export const LEVELS = ["Low", "Medium", "High"];
+
+const FEATURES = {
+  Hypertension: "High blood pressure", HeartDisease: "Coronary heart disease",
+  Stroke: "Stroke", Diabetes: "Diabetes", COPD: "COPD", Asthma: "Asthma",
+  KidneyDisease: "Chronic kidney disease", DaysInHospital: "Days in hospital",
+  PriorInpatient: "Earlier hospital stays", Emergency: "Type of admission",
+};
+// Smaller effects are not mentioned in the explanation.
+const SMALLEST_EFFECT = 0.05;
+
+export const sentence = (text) =>
+  text ? text[0].toUpperCase() + text.slice(1) : "";
+
+export const number = (value) => value.toLocaleString("en-IN");
+
+export const percent = (value, digits = 1) => `${value.toFixed(digits)}%`;
+
+export function day(value) {
+  if (!value) return "";
+  // A date without a time must not move to another day in this time zone.
+  const date = new Date(value.length === 10 ? `${value}T00:00` : value);
+  return date.toLocaleDateString("en-GB",
+    { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function dayAndTime(value) {
+  if (!value) return "";
+  const time = new Date(value).toLocaleTimeString("en-GB",
+    { hour: "2-digit", minute: "2-digit" });
+  return `${day(value)}, ${time}`;
+}
+
+export function age(born, today = new Date()) {
+  const [year, month, date] = born.split("-").map(Number);
+  const before = today.getMonth() + 1 < month
+    || (today.getMonth() + 1 === month && today.getDate() < date);
+  return today.getFullYear() - year - (before ? 1 : 0);
+}
+
+/** "2.4 times the average", or below it. */
+export function comparedWithAverage(risk, average) {
+  const times = risk / average;
+  if (times >= 1.05) return `${times.toFixed(1)} times the average`;
+  return times > 0.95 ? "about average" : "below average";
+}
+
+export function averageIn(explanation) {
+  const found = /training data is ([\d.]+)%/.exec(explanation);
+  return found ? Number(found[1]) : null;
+}
+
+/**
+ * The reasons for one estimate, strongest first, for the chart.
+ *
+ * The explanation lists the same inputs in words ("age 80 or older"), in the
+ * same order, split into those that raise and lower the risk.
+ */
+export function reasonList({ explanation, contributions }) {
+  const parts = /Raises the risk: (.*)\. Lowers the risk: (.*)\.$/
+    .exec(explanation);
+  const words = (text) => (!text || text === "none" ? [] : text.split("; "));
+  const up = words(parts?.[1]);
+  const down = words(parts?.[2]);
+  const shown = Object.entries(contributions)
+    .filter(([, effect]) => Math.abs(effect) >= SMALLEST_EFFECT)
+    .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  const matches = shown.filter(([, e]) => e > 0).length === up.length
+    && shown.filter(([, e]) => e < 0).length === down.length;
+  return shown.map(([feature, effect]) => ({
+    feature,
+    effect,
+    label: sentence(matches ? (effect > 0 ? up : down).shift()
+      : FEATURES[feature] ?? feature),
+    // Effects are logarithms of odds, so this is how the odds change.
+    odds: Math.exp(effect),
+  }));
+}

@@ -34,7 +34,7 @@ The platform is designed to demonstrate how artificial intelligence and data ana
 |---|---|
 | Programming Language | Python |
 | Backend Framework | FastAPI |
-| Frontend | React.js (planned) |
+| Frontend | React, Vite |
 | Database | MySQL |
 | AI & Machine Learning | scikit-learn |
 | Explainability | SHAP values |
@@ -99,6 +99,10 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 │       ├── Mapping scripts
 │       └── Audit utilities
 │
+├── frontend/
+│   ├── public/
+│   └── src/                  React website
+│
 ├── database/
 │   ├── analytics/
 │   ├── lookup/
@@ -133,7 +137,7 @@ Install or configure the following before setting up the project:
 - MySQL Server
 - MySQL Workbench or another MySQL client
 - Git
-- Node.js and npm once the React.js frontend is added
+- Node.js 22.22 or later, with npm, to build the website
 
 ### 1. Clone the Repository
 
@@ -221,7 +225,7 @@ With the database loaded, set up and start the API from the project root:
 .venv\Scripts\python.exe -m uvicorn backend.app.main:app
 ```
 
-The two setup scripts are run once. After the risk predictions are saved (see `documentation/AI_Model_Documentation.md`), also run `backend.setup_decision_support` once. Then open http://127.0.0.1:8000/docs. See `documentation/API_Documentation.md` for the endpoints and roles.
+The two setup scripts are run once. After the risk predictions are saved (see `documentation/AI_Model_Documentation.md`), also run `backend.setup_decision_support` once. Interactive API documentation is at http://127.0.0.1:8000/docs. See `documentation/API_Documentation.md` for the endpoints and roles.
 
 Run the tests with:
 
@@ -229,7 +233,15 @@ Run the tests with:
 .venv\Scripts\python.exe -m pytest backend\tests
 ```
 
-The frontend has not been built yet.
+Build the website once, and again after changing it:
+
+```powershell
+cd frontend
+npm.cmd install
+npm.cmd run build
+```
+
+The API then serves it at http://127.0.0.1:8000 (restart the API after the first build). While changing the website, `npm.cmd run dev` shows changes at once at http://localhost:5173; the API must be running too. `npm.cmd test` runs the website's tests.
 
 ## Database and Data Privacy
 
@@ -260,15 +272,16 @@ The repository includes:
 
 - Clinical decision support in the API: risk estimates with reasons, doctors' reviews and follow-ups. See `documentation/API_Documentation.md`.
 
-Not built yet: the frontend. AI predictions in the database come from the trained models only where `Created_By` is `ML_MODEL`; the others are synthetic examples.
+- A React website for doctors, nurses, admins and data analysts: reviews, patient records, risk charts with reasons, user management, audit log and analytics.
+
+AI predictions in the database come from the trained models only where `Created_By` is `ML_MODEL`; the others are synthetic examples.
 
 ## Future Enhancements
 
 Potential improvements include:
 
-- Building a complete React.js dashboard on the FastAPI backend.
 - Adding risk models for more diseases.
-- Building interactive healthcare analytics dashboards.
+- Adding more analytics, such as trends over time.
 - Adding deployment and end-to-end testing.
 - Adding model performance monitoring and reproducible evaluation workflows.
 

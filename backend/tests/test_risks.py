@@ -119,6 +119,33 @@ def test_invalid_follow_ups(client_for, change):
         f"/api/v1/patients/{ID}/follow-ups", json=body).status_code == 422
 
 
-def test_filters_cannot_be_combined(client_for):
-    assert client_for(DOCTOR).get("/api/v1/risk-reviews", params={
-        "risk": "stroke", "readmission_only": True}).status_code == 422
+class Waiting(FakeDatabase):
+    def fetch_all(self, sql, params=()):
+        super().fetch_all(sql, params)
+        why = "The average in the training data is {}%."
+        return [{"result_id": key, "code": code, "patient_id": ID,
+                 "patient_name": "A B", "level": level, "risk_percent": risk,
+                 "estimated_at": datetime(2026, 12, 25),
+                 "explanation": why.format(average)}
+                for key, code, level, risk, average in (
+                    ("a", "I10", "Medium", 60, 40.9),
+                    ("b", "I10", "High", 80, 40.9),
+                    ("c", "I63", "High", 20, 4.2),
+                    ("d", None, "Medium", 15, 11.4))]
+
+
+def test_review_list_order_filters_and_counts(client_for):
+    client = client_for(DOCTOR, Waiting())
+
+    def ids(**params):
+        body = client.get("/api/v1/risk-reviews", params=params).json()
+        assert sum(c["count"] for c in body["counts"]) == 4
+        assert body["total"] >= len(body["items"])
+        return "".join(row["result_id"] for row in body["items"])
+
+    # High first, then by how many times above average.
+    assert ids() == "cbad"
+    assert ids(level="High") == "cb"
+    assert ids(risk="hypertension") == "ba"
+    assert ids(risk="readmission") == "d"
+    assert ids(page=2, page_size=3) == "d"

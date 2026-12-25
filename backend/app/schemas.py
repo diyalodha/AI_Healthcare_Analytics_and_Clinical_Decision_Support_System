@@ -182,6 +182,7 @@ DiseaseKey = Literal[
     "hypertension", "heart_disease", "stroke", "diabetes", "copd", "asthma",
     "kidney_disease",
 ]
+RiskKey = DiseaseKey | Literal["readmission"]
 RiskLevel = Literal["Low", "Medium", "High"]
 ReviewStatus = Literal["Pending", "Reviewed", "Approved", "Rejected",
                        "Needs Review"]
@@ -201,7 +202,7 @@ class Reasons(BaseModel):
 class RiskEstimate(BaseModel):
     """Low disease estimates have no result_id and need no review."""
 
-    risk: DiseaseKey | Literal["readmission"]
+    risk: RiskKey
     name: str
     risk_percent: float
     level: RiskLevel
@@ -229,7 +230,7 @@ class PatientRisks(BaseModel):
 
 class PendingReview(BaseModel):
     result_id: str
-    risk: DiseaseKey | Literal["readmission"]
+    risk: RiskKey
     name: str
     patient_id: str
     patient_name: str
@@ -238,6 +239,18 @@ class PendingReview(BaseModel):
     average_percent: float
     estimated_at: datetime
     explanation: str
+
+
+class WaitingCount(BaseModel):
+    risk: RiskKey
+    level: RiskLevel
+    count: int
+
+
+class ReviewList(Page[PendingReview]):
+    """The counts cover everything that waits, whatever the filters."""
+
+    counts: list[WaitingCount]
 
 
 class Review(BaseModel):
@@ -285,10 +298,57 @@ class FollowUp(BaseModel):
 
 
 # ------------------------------------------------------------
+# Totals and model results
+# ------------------------------------------------------------
+
+class AgeGroup(BaseModel):
+    ages: str
+    patients: int
+
+
+class RiskTotal(BaseModel):
+    risk: RiskKey
+    name: str
+    level: RiskLevel
+    waiting: int
+    reviewed: int
+
+
+class Totals(BaseModel):
+    counted_at: datetime
+    patients: int
+    ages: list[AgeGroup]
+    results: list[RiskTotal]
+
+
+class LevelRate(BaseModel):
+    level: RiskLevel
+    actual_percent: float
+
+
+class ModelReport(BaseModel):
+    """Results on real people who were not used for training."""
+
+    risk: RiskKey
+    name: str
+    data: str
+    test_records: int
+    auc: float
+    auc_low: float
+    auc_high: float
+    recall_percent: float
+    precision_percent: float
+    levels: list[LevelRate]
+
+
+# ------------------------------------------------------------
 # Login and users
 # ------------------------------------------------------------
 
 NewPassword = Annotated[SecretStr, Field(min_length=12, max_length=128)]
+Username = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{3,50}$")]
+FullName = Annotated[str, StringConstraints(
+    strip_whitespace=True, min_length=1, max_length=150)]
 RoleName = Literal["Admin", "Doctor", "Nurse", "Data Analyst"]
 
 
@@ -328,9 +388,8 @@ class UserStatus(BaseModel):
 
 
 class NewUser(BaseModel):
-    username: Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{3,50}$")]
-    full_name: Annotated[str, StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=150)]
+    username: Username
+    full_name: FullName
     role: RoleName
     temporary_password: NewPassword
     email: Annotated[
@@ -344,6 +403,19 @@ class NewUser(BaseModel):
             raise ValueError(
                 "doctor_id is required for doctors and not allowed for "
                 "other roles")
+        return self
+
+
+class UserNames(BaseModel):
+    """Names to change; leave out what should stay the same."""
+
+    username: Username | None = None
+    full_name: FullName | None = None
+
+    @model_validator(mode="after")
+    def something_to_change(self):
+        if not (self.username or self.full_name):
+            raise ValueError("give a username or a full_name")
         return self
 
 
