@@ -2,7 +2,7 @@ import { Component, useCallback, useEffect, useId, useState } from "react";
 import { Link } from "react-router";
 
 import { get } from "./api.js";
-import { number } from "./format.js";
+import { day, dayAndTime, number, percent } from "./format.js";
 import Icon from "./icons.jsx";
 
 /** Load data; keeps the old data on screen while new data is loading. */
@@ -95,7 +95,7 @@ export class SafetyNet extends Component {
 export const Brand = () => (
   <div className="brand">
     <img src="/assets/icon.svg" alt="" width="34" height="34" />
-    Healthcare AI
+    <span>Healthcare AI</span>
   </div>
 );
 
@@ -113,17 +113,41 @@ export const Avatar = ({ name }) => (
   </span>
 );
 
-/** One number; with "to" it leads to the page behind it. */
-export function Tile({ name, value, icon, tone = "blue", to }) {
+/** One number; with "to" it leads to the page behind it.
+ * change: percent against the time before; note: small text below. */
+export function Tile({ name, value, icon, tone = "blue", to, change, note }) {
   const content = (
     <>
+      <span>{name}</span>
       <i className={`chip ${tone}`}><Icon name={icon} /></i>
-      <span>{name}</span><strong>{number(value)}</strong>
+      <strong>{typeof value === "number" ? number(value) : value}</strong>
+      {(note || change !== undefined) && (
+        <small>
+          {change !== undefined && (
+            <b>{change > 0 ? "↑" : change < 0 ? "↓" : "→"} {percent(Math.abs(change))} </b>
+          )}
+          {note}
+        </small>
+      )}
     </>
   );
-  return to ? <Link className="tile" to={to}>{content}</Link>
-    : <div className="tile">{content}</div>;
+  return to ? <Link className={`tile ${tone}`} to={to}>{content}</Link>
+    : <div className={`tile ${tone}`}>{content}</div>;
 }
+
+/** Title of a dashboard with today's date and the time of the numbers. */
+export const PageHead = ({ title, children }) => {
+  const now = new Date().toISOString();
+  return (
+    <div className="page-head">
+      <div><h1>{title}</h1><p>{children}</p></div>
+      <div className="today">
+        <Icon name="calendar" />
+        <div><strong>{day(now)}</strong><small>Opened at {dayAndTime(now).split(", ")[1]}</small></div>
+      </div>
+    </div>
+  );
+};
 
 export const Empty = ({ children }) => (
   <p className="empty"><Icon name="empty" />{children}</p>

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  api, checkPage, getToken, heading, logIn, menu, newUser, PASSWORD,
-  replacePassword, TEMPORARY, URL_BASE, useBrowser, visitor,
+  api, checkPage, dashboard, follow, getToken, heading, logIn, menu, newUser,
+  PASSWORD, replacePassword, TEMPORARY, URL_BASE, useBrowser, visitor,
 } from "./helpers.js";
 
 useBrowser();
@@ -17,9 +17,9 @@ test("a doctor reviews a result and plans a follow-up", async (t) => {
   await page.getByText("do not match").waitFor();
   await replacePassword(page);
 
-  await heading(page, "Dashboard");
+  await dashboard(page);
   assert.deepEqual(await menu(page),
-    ["Dashboard", "Reviews", "Patients", "Analytics", "My account"]);
+    ["Dashboard", "Reviews", "Patients", "Lab", "Pharmacy", "Analytics", "My account"]);
   await checkPage(page);
   const token = await getToken(username, PASSWORD);
   const { items, total } = await api("/risk-reviews", { token });
@@ -57,7 +57,7 @@ test("a doctor reviews a result and plans a follow-up", async (t) => {
   await card.getByLabel("Purpose").fill("Measure again");
   await card.getByRole("button", { name: "Save follow-up" }).click();
   await card.getByText("The follow-up was planned.").waitFor();
-  await page.getByRole("link", { name: "Dashboard" }).click();
+  await follow(page, "Dashboard");
   await page.getByRole("cell", { name: "Measure again" }).first().waitFor();
 });
 
@@ -66,7 +66,7 @@ test("a doctor's patient records", async (t) => {
   const username = await newUser("Doctor");
   await logIn(page, username, TEMPORARY);
   await replacePassword(page);
-  await heading(page, "Dashboard");
+  await dashboard(page);
   const token = await getToken(username, PASSWORD);
   const { items } = await api("/risk-reviews", { token });
   await page.goto(`${URL_BASE}/patients/${items.at(-1).patient_id}`);
@@ -98,7 +98,7 @@ test("the body map and the what-if lab", async (t) => {
   const username = await newUser("Doctor");
   await logIn(page, username, TEMPORARY);
   await replacePassword(page);
-  await heading(page, "Dashboard");
+  await dashboard(page);
   const token = await getToken(username, PASSWORD);
   const [first] = (await api("/risk-reviews?risk=stroke", { token })).items;
   const path = `/patients/${first.patient_id}`;
@@ -139,10 +139,10 @@ test("logging out elsewhere ends this login too", async (t) => {
   const username = await newUser("Doctor");
   await logIn(page, username, TEMPORARY);
   await replacePassword(page);
-  await heading(page, "Dashboard");
+  await dashboard(page);
   await checkPage(page);
   const token = await getToken(username, PASSWORD);
   await api("/auth/logout", { token, method: "POST" });
-  await page.getByRole("link", { name: "Patients", exact: true }).click();
+  await follow(page, "Patients");
   await page.getByText("Your login has ended").waitFor();
 });

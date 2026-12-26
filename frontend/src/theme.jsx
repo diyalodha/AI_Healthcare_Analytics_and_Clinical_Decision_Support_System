@@ -19,6 +19,26 @@ const watch = (changed) => {
   return () => window.removeEventListener(KEY, changed);
 };
 
+const watchPage = (changed) => {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.documentElement,
+    { attributeFilter: ["data-theme"] });
+  return () => observer.disconnect();
+};
+
+/** One button that changes between light and dark. */
+export function ThemeToggle() {
+  const shown = useSyncExternalStore(
+    watchPage, () => document.documentElement.dataset.theme);
+  const other = shown === "dark" ? "light" : "dark";
+  return (
+    <button type="button" className="round" title={`${THEMES[other]} theme`}
+      aria-label={`${THEMES[other]} theme`} onClick={() => setTheme(other)}>
+      <Icon name={other} />
+    </button>
+  );
+}
+
 export function ThemeSwitch() {
   const chosen = useSyncExternalStore(
     watch, () => localStorage.getItem(KEY) ?? "auto");

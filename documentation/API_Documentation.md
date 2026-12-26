@@ -53,7 +53,11 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/patients/{patient_id}/what-if` | Disease estimates today, and with other inputs (`age`, `bmi`, `smoking`, `switched`); saves nothing | Doctor, Nurse |
 | GET | `/risk-reviews` | Results waiting for review, with counts; filter by `risk`, `level` | Doctor |
 | POST | `/risk-reviews/{result_id}` | Approve or reject a result | Doctor |
-| GET | `/follow-ups` | Upcoming follow-ups: the ones a doctor planned, or all for a nurse | Doctor, Nurse |
+| GET | `/overview` | Numbers for the hospital dashboard: patients, doctors, beds, and the latest 30 days of admissions | Everyone |
+| GET | `/alerts` | What needs the user's attention, such as High results to review or locked accounts | Everyone |
+| GET | `/lab-tests` | Lab tests with normal ranges and the number of results | Everyone |
+| GET | `/medications`, `/medications/summary` | Find medicines, and how often they were prescribed | Everyone |
+| GET | `/follow-ups` | Upcoming follow-ups, or with `overdue=true` those whose date has passed: the ones a doctor planned, or all for a nurse | Doctor, Nurse |
 | GET | `/patients/{patient_id}/follow-ups` | Planned follow-ups | Doctor, Nurse |
 | POST | `/patients/{patient_id}/follow-ups` | Plan a follow-up | Doctor |
 | GET | `/analytics/totals` | Patients by age, and Medium and High results by risk; counted again after ten minutes | Logged in |
@@ -105,7 +109,7 @@ Changing a doctor, and the coming doctor and patient portals, need one more setu
 .venv\Scripts\python.exe -m backend.setup_portals
 ```
 
-It lets a login belong to a patient, adds the role Patient, and lets the API account add appointments, notifications, diagnoses, prescriptions, clinical notes and recommendations. The API account still cannot delete anything. It is safe to run again.
+It lets a login belong to a patient, adds the role Patient, and lets the API account read which beds are occupied and add appointments, notifications, diagnoses, prescriptions, clinical notes and recommendations. The API account still cannot delete anything. It is safe to run again. If it was run before bed occupancy was added to the dashboard, run it once more.
 
 ## Website
 
@@ -114,6 +118,10 @@ If `frontend/dist` has been built, the API also serves the website at http://127
 | Feature | What it does |
 |---|---|
 | Light, dark and automatic theme | Automatic follows the computer. The choice is kept in the browser |
+| Alerts (bell) | Lists what needs attention, with a link to the page. Checked again every two minutes |
+| Small menu | The side menu can shrink to icons. The choice is kept in the browser |
+| Hospital dashboard | Patients, admissions, doctors, beds and appointments, with charts of the latest 30 days that have records |
+| Lab and Pharmacy | Tests and medicines, and how often they were used. Stock is not shown, because there are no stock records |
 | Quick search (Ctrl+K) | Opens a page or patient, or changes the theme, from anywhere |
 | Body map | Shows the disease estimates on a drawing of the body |
 | What-if lab | Runs the trained models again with another age, BMI, smoking status or recorded diseases. It shows how the models react, not what a treatment would achieve |

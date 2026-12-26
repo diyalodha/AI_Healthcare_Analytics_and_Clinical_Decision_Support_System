@@ -173,6 +173,10 @@ def test_risk_estimates(client):
         body = client.get("/api/v1/risk-reviews").json()
         seconds = time.perf_counter() - started
         assert body["total"] > 0
+        # The alert counts the same results as the list.
+        high = sum(c["count"] for c in body["counts"] if c["level"] == "High")
+        assert high == sum(a["count"] for a in client.get(
+            "/api/v1/alerts").json() if a["path"].startswith("/reviews"))
         for item in body["items"][:5]:
             page = client.get(
                 f"/api/v1/patients/{item['patient_id']}/risks").json()
@@ -193,6 +197,24 @@ def test_doctors_and_departments(client):
     doctor_id = doctors["items"][0]["doctor_id"]
     assert client.get(f"/api/v1/doctors/{doctor_id}").status_code == 200
     assert sum(d["doctors"] for d in departments) == doctors["total"]
+
+
+def test_overview_lab_and_pharmacy(client):
+    found = client.get("/api/v1/overview")
+    assert found.status_code == 200, found.text
+    db, body = get_database(), found.json()
+    assert sum(d["admissions"] for d in body["days"]) == db.fetch_one(
+        "SELECT COUNT(*) AS n FROM admissions WHERE Admission_Date >= %s",
+        (body["days"][0]["day"],))["n"]
+    tests = client.get("/api/v1/lab-tests").json()
+    assert tests and sum(t["results"] for t in tests) > 0
+    summary = client.get("/api/v1/medications/summary").json()
+    listed = client.get("/api/v1/medications").json()
+    assert summary["medicines"] == listed["total"]
+    name = listed["items"][0]["name"]
+    assert name in {m["name"] for m in client.get(
+        "/api/v1/medications", params={"search": name}).json()["items"]}
+    assert client.get("/api/v1/alerts").status_code == 200
 
 
 def test_hospital_totals(client):

@@ -1,4 +1,8 @@
-import { number, percent, reasonList, sentence } from "./format.js";
+import { useState } from "react";
+
+import {
+  axisTop, day, number, percent, reasonList, sentence,
+} from "./format.js";
 
 /** How much each input raised (right) or lowered (left) one estimate. */
 export function ReasonsChart({ reasons }) {
@@ -204,6 +208,102 @@ export function GroupChart({ model }) {
         Share of real cases that the model finds, by sex and age. It misses
         most among: {lowest.group}, where it finds {percent(lowest.recall_percent, 0)}.
       </small>
+    </figure>
+  );
+}
+
+const Scale = ({ top }) => (
+  <div className="scale" aria-hidden="true">
+    {[top, top / 2, 0].map((value) => <span key={value}>{number(value)}</span>)}
+  </div>
+);
+
+/** One value for each day as a filled line. days: {day, value} */
+export function AreaChart({ caption, days, unit }) {
+  const [at, setAt] = useState(null);
+  const top = axisTop(Math.max(...days.map((d) => d.value)));
+  const x = (i) => (days.length > 1 ? 100 * i / (days.length - 1) : 50);
+  const y = (value) => 100 - 100 * value / top;
+  // Curves that never go above or below the values they connect.
+  const line = days.map(({ value }, i) => {
+    if (!i) return `M${x(0)},${y(value)}`;
+    const middle = (x(i - 1) + x(i)) / 2;
+    return `C${middle},${y(days[i - 1].value)} ${middle},${y(value)} ${x(i)},${y(value)}`;
+  }).join("");
+  const shown = at === null ? null : days[at];
+  return (
+    <figure className="chart">
+      <figcaption><strong>{caption}</strong></figcaption>
+      <div className="axes">
+        <Scale top={top} />
+        <div className="area" aria-hidden="true"
+          onPointerLeave={() => setAt(null)}
+          onPointerMove={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            const place = (event.clientX - box.left) / box.width;
+            setAt(Math.round(
+              Math.min(1, Math.max(0, place)) * (days.length - 1)));
+          }}>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="area-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" /><stop offset="1" />
+              </linearGradient>
+            </defs>
+            <path className="fill" d={`${line}L${x(days.length - 1)},100L${x(0)},100Z`} />
+            <path className="line" d={line} />
+          </svg>
+          {shown && (
+            <>
+              <i className="cross" style={{ left: `${x(at)}%` }} />
+              <i className="point" style={{ left: `${x(at)}%`, top: `${y(shown.value)}%` }} />
+              <span className={x(at) > 50 ? "tip left" : "tip"} style={{ left: `${x(at)}%` }}>
+                <strong>{number(shown.value)}</strong> {unit}<br />{day(shown.day)}
+              </span>
+            </>
+          )}
+        </div>
+        <div className="ends">
+          <span>{day(days[0].day)}</span><span>{day(days.at(-1).day)}</span>
+        </div>
+      </div>
+      <details>
+        <summary>Show as a table</summary>
+        <div className="scroll short" tabIndex={0} role="group" aria-label={caption}>
+          <table>
+            <thead><tr><th scope="col">Day</th><th scope="col" className="number">{sentence(unit)}</th></tr></thead>
+            <tbody>{days.map((d) => (
+              <tr key={d.day}><td>{day(d.day)}</td><td className="number">{number(d.value)}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </details>
+    </figure>
+  );
+}
+
+/** Upright bars for a few named groups. A name keeps its colour, also when
+ * another group becomes the largest. rows: {name, count} */
+export function Columns({ caption, rows }) {
+  const top = axisTop(Math.max(...rows.map((r) => r.count)));
+  const names = rows.map((r) => r.name).sort();
+  return (
+    <figure className="chart">
+      <figcaption><strong>{caption}</strong></figcaption>
+      <div className="axes">
+        <Scale top={top} />
+        <ul className="columns">
+          {rows.map(({ name, count }) => (
+            <li key={name} title={`${name}: ${number(count)}`}>
+              <i className={`bar group-${names.indexOf(name) + 1}`}
+                style={{ height: `${100 * count / top}%` }}>
+                <span className="value">{number(count)}</span>
+              </i>
+              <span className="label">{name}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </figure>
   );
 }

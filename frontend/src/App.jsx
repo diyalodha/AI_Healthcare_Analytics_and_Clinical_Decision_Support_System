@@ -1,26 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  Navigate, NavLink, Route, Routes, useLocation, useNavigate,
+  Navigate, Route, Routes, useLocation, useNavigate,
 } from "react-router";
 
 import { get, hasToken, logOut, setToken, whenExpired } from "./api.js";
-import { Avatar, Brand, ErrorBox, Loading, SafetyNet } from "./components.jsx";
-import Icon from "./icons.jsx";
+import { ErrorBox, Loading, SafetyNet } from "./components.jsx";
 import Account from "./pages/Account.jsx";
 import Analytics from "./pages/Analytics.jsx";
 import AuditLog from "./pages/AuditLog.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Doctors from "./pages/Doctors.jsx";
+import Lab from "./pages/Lab.jsx";
 import Login from "./pages/Login.jsx";
 import NewPassword from "./pages/NewPassword.jsx";
 import Patient from "./pages/Patient.jsx";
 import Patients from "./pages/Patients.jsx";
+import Pharmacy from "./pages/Pharmacy.jsx";
 import Reviews from "./pages/Reviews.jsx";
 import Roles from "./pages/Roles.jsx";
 import System from "./pages/System.jsx";
 import Users from "./pages/Users.jsx";
-import QuickSearch from "./QuickSearch.jsx";
-import { ThemeSwitch } from "./theme.jsx";
+import Shell from "./Shell.jsx";
 
 /** The pages this user may open: [path, name, page, icon].
  * The API checks every request as well. */
@@ -32,6 +32,8 @@ function pagesFor(user) {
       : <Dashboard me={user} />, "dashboard"],
     user.can_review_risks && ["/reviews", "Reviews", <Reviews />, "reviews"],
     user.can_view_patients && ["/patients", "Patients", <Patients />, "patients"],
+    ["/lab", "Lab", <Lab />, "lab"],
+    ["/pharmacy", "Pharmacy", <Pharmacy />, "prescription"],
     user.can_manage_users && ["/users", "Users", <Users me={user} />, "users"],
     user.can_manage_users && ["/doctors", "Doctors", <Doctors />, "doctors"],
     user.can_manage_users && ["/roles", "Permissions", <Roles />, "roles"],
@@ -102,43 +104,21 @@ export default function App() {
     leave("You are logged out.");
   };
   return (
-    <div className="layout">
-      <header className="side">
-        <Brand />
-        <QuickSearch pages={pages} canFindPatients={user.can_view_patients}
-          onLogOut={endLogin} />
-        <nav aria-label="Main">
-          {pages.map(([path, name, , icon]) => (
-            <NavLink key={path} to={path} end={path === "/"}>
-              <Icon name={icon} />{name}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="who">
-          <ThemeSwitch />
-          <div className="person">
-            <Avatar name={user.full_name} />
-            <div><strong>{user.full_name}</strong><span>{user.role}</span></div>
-          </div>
-          <button className="quiet" onClick={endLogin}>Log out</button>
-        </div>
-      </header>
-      <main>
-        <SafetyNet key={pathname}><Routes>
-          {pages.map(([path, , page]) => (
-            <Route key={path} path={path} element={page} />
-          ))}
-          {user.can_view_patients && (
-            <Route path="/patients/:id" element={<Patient me={user} />} />
-          )}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes></SafetyNet>
-        <footer>
-          Academic project with synthetic patients. Estimates support a
-          doctor's decision. They are not a diagnosis and are not for
-          clinical use.
-        </footer>
-      </main>
-    </div>
+    <Shell user={user} pages={pages} onLogOut={endLogin}>
+      <SafetyNet key={pathname}><Routes>
+        {pages.map(([path, , page]) => (
+          <Route key={path} path={path} element={page} />
+        ))}
+        {user.can_view_patients && (
+          <Route path="/patients/:id" element={<Patient me={user} />} />
+        )}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes></SafetyNet>
+      <footer>
+        Academic project with synthetic patients. Estimates support a
+        doctor's decision. They are not a diagnosis and are not for
+        clinical use.
+      </footer>
+    </Shell>
   );
 }

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  api, checkPage, getToken, heading, logIn, menu, newUser, PASSWORD,
-  replacePassword, TEMPORARY, URL_BASE, useBrowser, visitor,
+  api, checkPage, dashboard, follow, getToken, heading, logIn, menu, newUser,
+  PASSWORD, replacePassword, TEMPORARY, URL_BASE, useBrowser, visitor,
 } from "./helpers.js";
 
 useBrowser();
@@ -14,9 +14,9 @@ test("a nurse on a phone, in dark mode, can only look", async (t) => {
   const username = await newUser("Nurse");
   await logIn(page, username, TEMPORARY);
   await replacePassword(page);
-  await heading(page, "Dashboard");
+  await dashboard(page);
   assert.deepEqual(await menu(page),
-    ["Dashboard", "Patients", "Analytics", "My account"]);
+    ["Dashboard", "Patients", "Lab", "Pharmacy", "Analytics", "My account"]);
   await checkPage(page);
 
   await page.getByLabel("Find a patient").fill("an");
@@ -38,7 +38,7 @@ test("a nurse on a phone, in dark mode, can only look", async (t) => {
     break;
   }
   const { first_name: name } = items[0];
-  await page.getByRole("button", { name: /Quick search/ }).click();
+  await page.getByRole("button", { name: /^Search patients/ }).click();
   await page.getByRole("combobox").fill(name);
   await page.getByRole("option", { name: new RegExp(name) }).first().click();
   await page.getByRole("heading", { name: new RegExp(name), level: 1 }).waitFor();
@@ -46,10 +46,11 @@ test("a nurse on a phone, in dark mode, can only look", async (t) => {
   await page.locator(".trend").first().waitFor();
   await checkPage(page);
 
-  await page.getByRole("link", { name: "Analytics" }).click();
+  await follow(page, "Analytics");
   await heading(page, "Analytics");
   await checkPage(page);
 
+  await page.getByRole("button", { name: /^Account:/ }).click();
   await page.getByRole("button", { name: "Log out" }).click();
   await page.getByText("You are logged out.").waitFor();
   assert.equal(await page.evaluate(() => sessionStorage.length), 0);
@@ -59,7 +60,7 @@ test("searching while the first list is still loading", async (t) => {
   const page = await visitor(t);
   await logIn(page, await newUser("Nurse"), TEMPORARY);
   await replacePassword(page);
-  await heading(page, "Dashboard");
+  await dashboard(page);
   for (let wait = 0; wait < 120; wait += 12) {
     await page.goto(`${URL_BASE}/patients`, { waitUntil: "commit" });
     await page.getByLabel("First or last name").fill("an");

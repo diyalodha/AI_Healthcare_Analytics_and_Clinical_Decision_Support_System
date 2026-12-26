@@ -16,10 +16,10 @@ This takes two to three minutes and needs no password. It starts its own MySQL s
 
 | Test | What it covers | Result |
 |---|---|---|
-| API and database | 174 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, follow-ups, audit log and models | All passed |
-| Website functions | 9 tests of dates, ages, totals, trends and the wording of reasons | All passed |
-| Browser | 12 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
-| Many users at once | 40 users for 12 seconds, 211 requests | No failures, and no doctor saw another doctor's patients |
+| API and database | 176 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, follow-ups, audit log and models | All passed |
+| Website functions | 11 tests of dates, ages, totals, trends and the wording of reasons | All passed |
+| Browser | 13 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
+| Many users at once | 40 users for 12 seconds, 451 requests | No failures, and no doctor saw another doctor's patients |
 
 The browser tests also check every page they visit for script errors, content wider than the screen, and accessibility problems (axe-core). One of them uses a phone-sized screen in dark mode.
 
@@ -29,7 +29,7 @@ The number of requests depends on what else the laptop is doing: full runs on th
 
 | Check | Result |
 |---|---|
-| API tests that only read (the others need the test server) | 149 passed, 25 skipped |
+| API tests that only read (the others need the test server) | 150 passed, 26 skipped |
 | Links between tables | 25,748,016 rows, none pointing to a missing record |
 | Comparison with the source files | See `Source_Comparison_Report.md` |
 | List of results waiting for review | 1.4 to 1.9 seconds |

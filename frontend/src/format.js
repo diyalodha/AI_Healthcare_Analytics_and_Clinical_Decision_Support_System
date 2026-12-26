@@ -57,6 +57,17 @@ export function sumBy(rows, key) {
   return [...sums].sort((a, b) => b[1] - a[1]);
 }
 
+/** Change in percent, or undefined if there is nothing to compare with. */
+export const changeIn = (now, before) =>
+  before ? 100 * (now - before) / before : undefined;
+
+/** A round number at or above the largest value, for the top of an axis. */
+export function axisTop(largest) {
+  if (largest <= 0) return 1;
+  const size = 10 ** Math.floor(Math.log10(largest));
+  return size * [1, 2, 4, 6, 8, 10].find((step) => largest <= step * size);
+}
+
 export function greeting(hour = new Date().getHours()) {
   if (hour < 12) return "Good morning";
   return hour < 17 ? "Good afternoon" : "Good evening";

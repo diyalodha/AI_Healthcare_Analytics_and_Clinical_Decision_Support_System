@@ -54,6 +54,12 @@ def fill(connection) -> None:
             Department_ID=pick.choice(departments),
             Joining_Date=date(2015, 1, 1))
         for number, (first, last) in enumerate(names)]
+    room = add("hospital_rooms", "Room_ID", Department_ID=departments[0],
+               Room_Code="T1", Room_Number="1", Room_Type="General",
+               Capacity=10)
+    for number in range(10):
+        add("beds", "Bed_ID", Room_ID=room, Bed_Number=str(number),
+            Bed_Status="Occupied" if number < 7 else "Available")
     diseases = {
         code: add("diseases", "Disease_ID", Disease_Name=name,
                   ICD10_Code=f"{code}.9") for code, name in DISEASES.items()}

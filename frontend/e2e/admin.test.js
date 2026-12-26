@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  ADMIN, ADMIN_PASSWORD, checkPage, DOCTOR, heading, logIn, menu, newUser,
-  replacePassword, TEMPORARY, URL_BASE, useBrowser, visitor,
+  ADMIN, ADMIN_PASSWORD, checkPage, dashboard, DOCTOR, follow, heading, logIn,
+  menu, newUser, replacePassword, TEMPORARY, URL_BASE, useBrowser, visitor,
 } from "./helpers.js";
 
 useBrowser();
@@ -18,26 +18,57 @@ test("a wrong password is refused with a message", async (t) => {
 test("the admin's pages", async (t) => {
   const page = await visitor(t);
   await logIn(page, ADMIN, ADMIN_PASSWORD);
-  await heading(page, "Dashboard");
+  await dashboard(page);
   assert.deepEqual(await menu(page),
-    ["Dashboard", "Users", "Doctors", "Permissions", "Audit log", "Analytics",
-      "System", "My account"]);
+    ["Dashboard", "Lab", "Pharmacy", "Users", "Doctors", "Permissions",
+      "Audit log", "Analytics", "System", "My account"]);
   await checkPage(page);
-  for (const name of ["Users", "Doctors", "Permissions", "Audit log",
+  for (const name of ["Lab", "Pharmacy", "Users", "Doctors", "Permissions", "Audit log",
     "Analytics", "System", "My account"]) {
-    await page.getByRole("link", { name, exact: true }).click();
+    await follow(page, name);
     await heading(page, name);
     await checkPage(page);
   }
   // Patient pages are not for admins.
   await page.goto(`${URL_BASE}/patients`);
-  await heading(page, "Dashboard");
+  await dashboard(page);
+});
+
+test("alerts, the smaller menu and finding a medicine", async (t) => {
+  const page = await visitor(t, { viewport: { width: 1536, height: 864 } });
+  await logIn(page, ADMIN, ADMIN_PASSWORD);
+  await dashboard(page);
+  await page.getByText("Patient admissions, 30 days").waitFor();
+  await page.locator(".area").hover();
+  await page.locator(".tip").waitFor();
+
+  // Other tests create users who have not logged in, so there is an alert.
+  await newUser("Nurse");
+  await page.reload();
+  await page.getByRole("button", { name: /^Alerts, / }).click();
+  await checkPage(page);
+  await page.getByRole("link", { name: /not logged in yet/ }).click();
+  await heading(page, "Users");
+  assert.equal(await page.locator("#alerts").isVisible(), false);
+
+  await page.getByRole("button", { name: "Smaller menu" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Larger menu" }).waitFor();
+  await checkPage(page);
+  await follow(page, "Pharmacy");
+  await page.locator("tbody tr").first().waitFor();
+  const name = await page.locator("tbody td").first().innerText();
+  await page.getByLabel("Name or generic name").fill(name);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.waitForFunction((wanted) => [...document.querySelectorAll(
+    "tbody tr td:first-child")].every((e) => e.innerText.startsWith(wanted)), name);
+  await checkPage(page);
 });
 
 test("moving a doctor, and the hospital analytics", async (t) => {
   const page = await visitor(t);
   await logIn(page, ADMIN, ADMIN_PASSWORD);
-  await page.getByRole("link", { name: "Doctors", exact: true }).click();
+  await follow(page, "Doctors");
   await page.getByLabel("First or last name").fill(DOCTOR);
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const row = page.locator("tbody tr");
@@ -49,7 +80,7 @@ test("moving a doctor, and the hospital analytics", async (t) => {
   await page.getByText("was changed").waitFor();
   await row.getByText("Emergency Duty").waitFor();
 
-  await page.getByRole("link", { name: "Analytics" }).click();
+  await follow(page, "Analytics");
   await page.getByRole("button", { name: "Hospital" }).click();
   await page.getByText("Admissions by department").waitFor();
   await checkPage(page);
@@ -67,7 +98,7 @@ test("the theme is kept, and quick search opens pages", async (t) => {
   await page.getByRole("button", { name: "Dark theme" }).click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
   await logIn(page, ADMIN, ADMIN_PASSWORD);
-  await heading(page, "Dashboard");
+  await dashboard(page);
   assert.equal(await theme(), "dark");
   await checkPage(page);
 
@@ -87,7 +118,7 @@ test("creating, renaming and deactivating a doctor", async (t) => {
   const page = await visitor(t);
   const username = `doctor-${process.pid}`;
   await logIn(page, ADMIN, ADMIN_PASSWORD);
-  await page.getByRole("link", { name: "Users", exact: true }).click();
+  await follow(page, "Users");
   await page.getByRole("button", { name: "New user" }).click();
   await page.getByLabel("Find the doctor by name").fill(DOCTOR);
   await page.getByRole("button", { name: "Find" }).click();
@@ -117,8 +148,8 @@ test("a data analyst only sees totals", async (t) => {
   const page = await visitor(t);
   await logIn(page, await newUser("Data Analyst"), TEMPORARY);
   await replacePassword(page);
-  await heading(page, "Dashboard");
-  assert.deepEqual(await menu(page), ["Dashboard", "My account"]);
+  await dashboard(page);
+  assert.deepEqual(await menu(page), ["Dashboard", "Lab", "Pharmacy", "My account"]);
   await page.getByText("How well each model ranks people").waitFor();
   await checkPage(page);
 });

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  age, averageIn, comparedWithAverage, day, greeting, reasonList, series,
-  sumBy,
+  age, averageIn, axisTop, changeIn, comparedWithAverage, day, greeting,
+  reasonList, series, sumBy,
 } from "./format.js";
 
 const explanation = "Estimated risk of COPD: 31.2%. The average in the "
@@ -72,4 +72,15 @@ test("admissions are added up for each value, most first", () => {
     { year: 2025, admissions: 2 }, { year: 2026, admissions: 5 },
     { year: 2025, admissions: 4 },
   ], "year"), [[2025, 6], [2026, 5]]);
+});
+
+test("change against the time before", () => {
+  assert.equal(changeIn(110, 100), 10);
+  assert.equal(changeIn(75, 100), -25);
+  assert.equal(changeIn(5, 0), undefined);
+});
+
+test("the top of an axis is round and not below the largest value", () => {
+  assert.deepEqual([0, 3, 90, 100, 101, 778].map(axisTop),
+    [1, 4, 100, 100, 200, 800]);
 });

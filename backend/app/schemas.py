@@ -380,6 +380,67 @@ class HospitalTotals(BaseModel):
     diagnoses: list[NameCount]
 
 
+class DayCount(BaseModel):
+    day: date
+    admissions: int
+
+
+class Beds(BaseModel):
+    total: int
+    occupied: int
+
+
+class Overview(BaseModel):
+    """beds and appointments_today are empty without access to them."""
+
+    patients: int
+    doctors: int
+    doctors_available: int
+    beds: Beds | None
+    appointments_today: int | None
+    admissions_until: date | None
+    days: list[DayCount]
+    previous: int
+    types: list[NameCount]
+    departments: list[NameCount]
+
+
+class Alert(BaseModel):
+    title: str
+    count: int
+    priority: RiskLevel
+    path: str
+
+
+class LabTest(BaseModel):
+    lab_test_id: str
+    name: str
+    category: str | None
+    sample_type: str | None
+    unit: str | None
+    reference_range: str | None
+    status: str | None
+    results: int
+
+
+class Medication(BaseModel):
+    medication_id: str
+    name: str
+    generic_name: str | None
+    drug_class: str | None
+    used_for: str | None
+    dosage_form: str | None
+    strength: str | None
+    status: str | None
+
+
+class PharmacySummary(BaseModel):
+    medicines: int
+    prescribed: int
+    top: list[NameCount]
+    classes: list[NameCount]
+
+
 class RiskBand(BaseModel):
     """A tenth of the test records, from lowest to highest estimate."""
 

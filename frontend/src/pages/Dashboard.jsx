@@ -1,20 +1,21 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { Bars } from "../charts.jsx";
+import { AreaChart, Bars, Columns } from "../charts.jsx";
 import {
-  Empty, Field, Level, Loaded, Pulse, Table, Tile, useApi,
+  Empty, Field, Level, Loaded, PageHead, Table, Tile, useApi,
 } from "../components.jsx";
 import {
-  comparedWithAverage, day, dayAndTime, greeting, number, percent, sentence,
+  changeIn, comparedWithAverage, day, dayAndTime, greeting, number, percent,
+  sentence,
 } from "../format.js";
 import { ResultsByRisk } from "./Analytics.jsx";
 import { RISKS } from "./Reviews.jsx";
 
-function FollowUpList({ from, own }) {
+function FollowUpList({ from, own, title = "Upcoming follow-ups" }) {
   return (
     <section>
-      <h2>Upcoming follow-ups</h2>
+      <h2>{title}</h2>
       <Loaded from={from}>{(data) => (
         <Table rows={data.items} rowKey={(f) => f.followup_id}
           empty="No follow-ups are planned." columns={[
@@ -27,6 +28,14 @@ function FollowUpList({ from, own }) {
           ].filter(Boolean)} />
       )}</Loaded>
     </section>
+  );
+}
+
+/** Only there if a planned date has passed. */
+function OverdueFollowUps({ own }) {
+  const overdue = useApi("/follow-ups", { overdue: true, page_size: 10 });
+  return overdue.data?.total > 0 && (
+    <FollowUpList from={overdue} own={own} title="Follow-ups whose date has passed" />
   );
 }
 
@@ -73,6 +82,7 @@ function DoctorDashboard() {
           </>
         );
       }}</Loaded>
+      <OverdueFollowUps own />
       <FollowUpList from={followUps} own />
     </>
   );
@@ -96,6 +106,7 @@ function NurseDashboard() {
         )}</Field>
         <button>Search</button>
       </form>
+      <OverdueFollowUps />
       <FollowUpList from={followUps} />
       <h2>All patients</h2>
       <Loaded from={totals}>{(data) => (
@@ -117,11 +128,66 @@ function NurseDashboard() {
   );
 }
 
+function HospitalOverview() {
+  const overview = useApi("/overview");
+  return (
+    <Loaded from={overview}>{(data) => {
+      const admissions = data.days.reduce((sum, d) => sum + d.admissions, 0);
+      const { beds } = data;
+      return (
+        <>
+          <div className="tiles five">
+            <Tile name="Total patients" icon="patients" value={data.patients} note="On record" />
+            <Tile name="Admissions, 30 days" icon="admission" tone="teal"
+              value={admissions} change={changeIn(admissions, data.previous)}
+              note="against the 30 days before" to="/analytics?view=hospital" />
+            <Tile name="Available doctors" icon="doctors" tone="violet"
+              value={data.doctors_available} to="/doctors"
+              note={`of ${number(data.doctors)} doctors`} />
+            <Tile name="Bed occupancy" icon="bed" tone="amber"
+              value={beds?.total ? percent(100 * beds.occupied / beds.total) : "–"}
+              note={beds ? `${number(beds.occupied)} of ${number(beds.total)} beds`
+                : "Run backend.setup_portals to see it"} />
+            <Tile name="Appointments today" icon="calendar" tone="rose"
+              value={data.appointments_today ?? "–"} note="Booked in this system" />
+          </div>
+          {admissions > 0 && (
+            <>
+              <div className="cards wide-first">
+                <section className="card">
+                  <AreaChart caption="Patient admissions, 30 days" unit="admissions"
+                    days={data.days.map((d) => ({ day: d.day, value: d.admissions }))} />
+                </section>
+                <section className="card">
+                  <Columns caption="Types of admission" rows={data.types} />
+                </section>
+              </div>
+              <section className="card">
+                <Bars caption="Departments with the most admissions, 30 days"
+                  rows={data.departments.slice(0, 8).map((d) => ({
+                    key: d.name, name: d.name,
+                    parts: [{ value: d.count, tone: "main" }],
+                  }))} />
+                <small>
+                  The records end on {day(data.admissions_until)}, so “30 days”
+                  means the 30 days up to then.
+                </small>
+              </section>
+            </>
+          )}
+        </>
+      );
+    }}</Loaded>
+  );
+}
+
 function AdminDashboard() {
   const summary = useApi("/users/summary");
   const recent = useApi("/audit-log", { page_size: 8 });
   return (
     <>
+      <HospitalOverview />
+      <h2>Users and security</h2>
       <Loaded from={summary}>{(data) => (
         <>
           <div className="tiles">
@@ -165,16 +231,15 @@ function AdminDashboard() {
 }
 
 export default function Dashboard({ me }) {
+  const [title, about, Content] = me.can_review_risks
+    ? ["Doctor dashboard", "Here is what waits for you.", DoctorDashboard]
+    : me.can_view_patients
+      ? ["Nurse dashboard", "Find a patient or see who comes next.", NurseDashboard]
+      : ["Hospital dashboard", "Here is your hospital at a glance.", AdminDashboard];
   return (
     <>
-      <div className="hero">
-        <h1>Dashboard</h1>
-        <p>{greeting()}, {me.full_name}</p>
-        <span>{day(new Date().toISOString())}</span>
-        <Pulse />
-      </div>
-      {me.can_review_risks ? <DoctorDashboard />
-        : me.can_view_patients ? <NurseDashboard /> : <AdminDashboard />}
+      <PageHead title={title}>{greeting()}, {me.full_name}. {about}</PageHead>
+      <Content />
     </>
   );
 }

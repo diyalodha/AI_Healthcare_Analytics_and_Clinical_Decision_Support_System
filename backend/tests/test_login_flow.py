@@ -179,6 +179,28 @@ def test_roles_and_system_status(admin):
     assert {"patients", "audit_log"} <= {t["name"] for t in system["tables"]}
 
 
+def test_overview_and_alerts(new_user, admin):
+    found = client.get("/api/v1/overview", headers=admin).json()
+    assert len(found["days"]) == 30
+    assert found["days"][-1]["day"] == found["admissions_until"]
+    assert sum(d["count"] for d in found["departments"]) == sum(
+        d["admissions"] for d in found["days"])
+    assert 0 < found["doctors_available"] <= found["doctors"]
+    assert 0 < found["beds"]["occupied"] < found["beds"]["total"]
+
+    username, _ = new_user()
+    for _ in range(5):
+        log_in(username, "wrong-password")
+    titles = {a["title"] for a in client.get(
+        "/api/v1/alerts", headers=admin).json()}
+    assert "Accounts locked after wrong passwords" in titles
+    # A nurse is not told about accounts.
+    nurse = headers(new_user("Nurse")[0], FINAL)
+    assert not any("ccount" in a["title"] or "login" in a["title"]
+                   for a in client.get("/api/v1/alerts",
+                                       headers=nurse).json())
+
+
 def test_changing_a_doctor(admin):
     doctor = client.get("/api/v1/doctors", headers=admin,
                         params={"page_size": 100}).json()["items"][-1]

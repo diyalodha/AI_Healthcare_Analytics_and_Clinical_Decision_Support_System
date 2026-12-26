@@ -17,7 +17,8 @@ from fastapi.responses import JSONResponse
 from .auth import current_user
 from .database import DatabaseBusy
 from .routers import (
-    admin, analytics, auth, doctors, health, patients, risks, users,
+    admin, analytics, auth, doctors, health, hospital, patients, risks,
+    users,
 )
 from .security import LoginNotConfigured
 from .website import add_website
@@ -38,8 +39,8 @@ app.include_router(health.router)
 app.include_router(auth.router, prefix="/api/v1")
 
 # Everything below needs a login; some routes also check the role.
-for router in (admin.router, patients.router, risks.router, doctors.router,
-               analytics.router, users.router):
+for router in (admin.router, hospital.router, patients.router, risks.router,
+               doctors.router, analytics.router, users.router):
     app.include_router(
         router, prefix="/api/v1", dependencies=[Depends(current_user)]
     )

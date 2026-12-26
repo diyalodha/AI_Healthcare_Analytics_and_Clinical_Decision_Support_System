@@ -97,8 +97,19 @@ export async function newUser(role) {
   return username;
 }
 
-export const menu = (page) =>
-  page.locator("nav[aria-label=Main] a").allInnerTexts();
+const MENU = "nav[aria-label=Main] a";
+
+export const menu = (page) => page.locator(`${MENU} .name`).allInnerTexts();
+
+/** Follow a link of the menu. */
+export async function follow(page, name) {
+  const button = page.getByRole("button", { name: "Menu", exact: true });
+  if (await button.isVisible()) await button.click();     // on a phone
+  await page.locator(MENU).filter(
+    { has: page.locator(".name", { hasText: new RegExp(`^${name}$`) }) }).click();
+}
+
+export const dashboard = (page) => heading(page, /dashboard$/i);
 
 export const heading = (page, name) =>
   page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();

@@ -84,7 +84,9 @@ export default function QuickSearch({ pages, canFindPatients, onLogOut }) {
   return (
     <>
       <button type="button" className="search-button" onClick={open}>
-        <Icon name="search" /> Quick search <kbd>Ctrl K</kbd>
+        <Icon name="search" />
+        <span>{canFindPatients ? "Search patients and pages" : "Search pages"}</span>
+        <kbd>Ctrl K</kbd>
       </button>
       <dialog ref={dialog} className="quick" aria-label="Quick search"
         onClick={(e) => e.target === dialog.current && dialog.current.close()}>

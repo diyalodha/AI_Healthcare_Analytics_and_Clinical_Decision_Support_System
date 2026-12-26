@@ -464,10 +464,13 @@ FOLLOW_UP_SOURCE = ("patient_care_followup_map f "
 
 @router.get("/follow-ups", response_model=Page[UpcomingFollowUp])
 def upcoming_follow_ups(user: PatientViewerDep, db: DatabaseDep,
-                        audit: AuditDep, paging: PageDep):
-    """From today on, soonest first. Doctors see those they planned."""
+                        audit: AuditDep, paging: PageDep,
+                        overdue: bool = False):
+    """From today on, or those whose date has passed. Doctors see those they
+    planned."""
     conditions = ["f.Followup_Status = 'Scheduled'",
-                  "f.Planned_Followup_Date >= CURDATE()",
+                  "f.Planned_Followup_Date "
+                  f"{'<' if overdue else '>='} CURDATE()",
                   not_deleted("f"), not_deleted("p")]
     params = ()
     if not user.sees_all_patients:

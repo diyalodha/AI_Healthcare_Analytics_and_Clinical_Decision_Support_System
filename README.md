@@ -280,7 +280,7 @@ The repository includes:
 
 - Clinical decision support in the API: risk estimates with reasons, doctors' reviews and follow-ups. See `documentation/API_Documentation.md`.
 
-- A React website for doctors, nurses, admins and data analysts: a dashboard for each role, reviews, patient records, risk charts with reasons, a body map, a what-if lab, timelines, trends, light and dark themes, user management, audit log and analytics.
+- A React website for doctors, nurses, admins and data analysts: a dashboard for each role, reviews, patient records, risk charts with reasons, a body map, a what-if lab, timelines, trends, alerts, lab and pharmacy overviews, light and dark themes, user management, audit log and analytics.
 
 - Automated tests of the database, API and website, and a security review. See `documentation/Testing_Report.md`.
 
