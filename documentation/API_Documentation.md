@@ -58,6 +58,7 @@ All paths except `/health` start with `/api/v1`.
 | POST | `/patients/{patient_id}/follow-ups` | Plan a follow-up | Doctor |
 | GET | `/analytics/totals` | Patients by age, and Medium and High results by risk; counted again after ten minutes | Logged in |
 | GET | `/analytics/models` | Test results of each model, also by estimated risk, sex and age | Logged in |
+| GET | `/analytics/hospital` | Admissions by year, department and type, patients by gender, and common diagnoses; counted again after ten minutes | Logged in |
 | GET | `/departments` | Departments | Logged in |
 | GET | `/doctors` | List doctors; filter by `search`, `specialization`, `department_id` | Logged in |
 | GET | `/doctors/{doctor_id}` | Doctor details | Logged in |
@@ -67,6 +68,9 @@ All paths except `/health` start with `/api/v1`.
 | PATCH | `/users/{user_id}` | Change the username or full name | Admin |
 | PATCH | `/users/{user_id}/status` | Activate or deactivate an account | Admin |
 | POST | `/users/{user_id}/reset-password` | Set a temporary password | Admin |
+| PATCH | `/doctors/{doctor_id}` | Change the department, availability or status of a doctor | Admin |
+| GET | `/roles` | What each role may do | Admin |
+| GET | `/system` | Database, table sizes and model files | Admin |
 | GET | `/audit-log` | Audit log; filter by `username`, `record_id`, `action_type` | Admin |
 
 Except for `/departments` and the analytics, lists are returned in pages. Use `page` (from 1) and `page_size` (1 to 100, default 20). The response contains `items`, `total`, `page` and `page_size`.
@@ -92,6 +96,16 @@ Setup, once, after `backend.setup_login` and after the predictions are saved:
 ```powershell
 .venv\Scripts\python.exe -m backend.setup_decision_support
 ```
+
+## Portals
+
+Changing a doctor, and the coming doctor and patient portals, need one more setup step. Run it once:
+
+```powershell
+.venv\Scripts\python.exe -m backend.setup_portals
+```
+
+It lets a login belong to a patient, adds the role Patient, and lets the API account add appointments, notifications, diagnoses, prescriptions, clinical notes and recommendations. The API account still cannot delete anything. It is safe to run again.
 
 ## Website
 

@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   age, averageIn, comparedWithAverage, day, greeting, reasonList, series,
+  sumBy,
 } from "./format.js";
 
 const explanation = "Estimated risk of COPD: 31.2%. The average in the "
@@ -64,4 +65,11 @@ test("a trend leaves out records without a number, oldest first", () => {
 test("greeting by the time of day", () => {
   assert.deepEqual([0, 11, 12, 16, 17, 23].map(greeting).map((g) => g.slice(5)),
     ["morning", "morning", "afternoon", "afternoon", "evening", "evening"]);
+});
+
+test("admissions are added up for each value, most first", () => {
+  assert.deepEqual(sumBy([
+    { year: 2025, admissions: 2 }, { year: 2026, admissions: 5 },
+    { year: 2025, admissions: 4 },
+  ], "year"), [[2025, 6], [2026, 5]]);
 });

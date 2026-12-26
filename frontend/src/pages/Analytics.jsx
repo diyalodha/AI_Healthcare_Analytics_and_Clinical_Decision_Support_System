@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { Bars, GroupChart, HonestyChart, ScoreChart } from "../charts.jsx";
 import { Field, Loaded, Table, Tile, useApi } from "../components.jsx";
 import { dayAndTime, LEVELS, number, percent, sentence } from "../format.js";
+import Hospital from "./Hospital.jsx";
 
 const TONES = { High: "strong", Medium: "soft" };
 
@@ -106,20 +108,38 @@ function Models({ data }) {
   );
 }
 
-export default function Analytics({ title = "Analytics" }) {
+function AiModels() {
   const totals = useApi("/analytics/totals");
   const models = useApi("/analytics/models");
   return (
     <>
-      <h1>{title}</h1>
       <section>
-        <h2>This system</h2>
+        <h2>Results in this system</h2>
         <Loaded from={totals}>{(data) => <Totals data={data} />}</Loaded>
       </section>
       <section>
         <h2>The models</h2>
         <Loaded from={models}>{(data) => <Models data={data} />}</Loaded>
       </section>
+    </>
+  );
+}
+
+const VIEWS = { models: "AI models", hospital: "Hospital" };
+
+export default function Analytics({ title = "Analytics" }) {
+  const [query, setQuery] = useSearchParams();
+  const view = query.get("view") === "hospital" ? "hospital" : "models";
+  return (
+    <>
+      <h1>{title}</h1>
+      <nav className="tabs" aria-label="Analytics">
+        {Object.entries(VIEWS).map(([key, name]) => (
+          <button key={key} aria-current={key === view ? "page" : undefined}
+            onClick={() => setQuery({ view: key })}>{name}</button>
+        ))}
+      </nav>
+      {view === "hospital" ? <Hospital /> : <AiModels />}
     </>
   );
 }

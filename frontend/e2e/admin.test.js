@@ -20,9 +20,11 @@ test("the admin's pages", async (t) => {
   await logIn(page, ADMIN, ADMIN_PASSWORD);
   await heading(page, "Dashboard");
   assert.deepEqual(await menu(page),
-    ["Dashboard", "Users", "Audit log", "Analytics", "My account"]);
+    ["Dashboard", "Users", "Doctors", "Permissions", "Audit log", "Analytics",
+      "System", "My account"]);
   await checkPage(page);
-  for (const name of ["Users", "Audit log", "Analytics", "My account"]) {
+  for (const name of ["Users", "Doctors", "Permissions", "Audit log",
+    "Analytics", "System", "My account"]) {
     await page.getByRole("link", { name, exact: true }).click();
     await heading(page, name);
     await checkPage(page);
@@ -30,6 +32,30 @@ test("the admin's pages", async (t) => {
   // Patient pages are not for admins.
   await page.goto(`${URL_BASE}/patients`);
   await heading(page, "Dashboard");
+});
+
+test("moving a doctor, and the hospital analytics", async (t) => {
+  const page = await visitor(t);
+  await logIn(page, ADMIN, ADMIN_PASSWORD);
+  await page.getByRole("link", { name: "Doctors", exact: true }).click();
+  await page.getByLabel("First or last name").fill(DOCTOR);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const row = page.locator("tbody tr");
+  await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 1);
+  await row.getByRole("button", { name: /^Edit/ }).click();
+  await page.getByLabel("Availability").selectOption("Emergency Duty");
+  await checkPage(page);
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByText("was changed").waitFor();
+  await row.getByText("Emergency Duty").waitFor();
+
+  await page.getByRole("link", { name: "Analytics" }).click();
+  await page.getByRole("button", { name: "Hospital" }).click();
+  await page.getByText("Admissions by department").waitFor();
+  await checkPage(page);
+  await page.getByLabel("Department").selectOption("Medicine");
+  await page.getByText("Admissions by department").waitFor({ state: "hidden" });
+  await checkPage(page);
 });
 
 test("the theme is kept, and quick search opens pages", async (t) => {

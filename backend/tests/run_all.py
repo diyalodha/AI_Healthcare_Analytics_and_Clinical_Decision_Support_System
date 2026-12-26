@@ -27,7 +27,9 @@ from unittest import mock
 
 import mysql.connector
 
-from backend import create_api_user, setup_decision_support, setup_login
+from backend import (
+    create_api_user, setup_decision_support, setup_login, setup_portals,
+)
 from backend.app.config import PROJECT_ROOT
 from backend.app.security import hash_password
 from backend.tests import made_up_patients
@@ -147,6 +149,9 @@ def make_database(port: int, api_password: str, admin_password: str) -> None:
         if predict_patients.main():
             raise SystemExit("STOPPED: the predictions were not saved.")
     setup_decision_support.prepare(connection)
+    # Twice, because it must be safe to run again.
+    setup_portals.prepare(connection)
+    setup_portals.prepare(connection)
     connection.close()
 
 

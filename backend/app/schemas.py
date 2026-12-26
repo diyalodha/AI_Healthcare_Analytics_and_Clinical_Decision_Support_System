@@ -65,6 +65,7 @@ class Department(BaseModel):
     location: str | None
     floor_number: int | None
     status: str | None
+    doctors: int
 
 
 class DoctorSummary(BaseModel):
@@ -358,6 +359,27 @@ class LevelRate(BaseModel):
     actual_percent: float
 
 
+class AdmissionCount(BaseModel):
+    year: int
+    department: str
+    admission_type: str
+    admissions: int
+    days: int
+
+
+class NameCount(BaseModel):
+    name: str
+    count: int
+
+
+class HospitalTotals(BaseModel):
+    counted_at: datetime
+    latest_admission: date | None
+    admissions: list[AdmissionCount]
+    genders: list[NameCount]
+    diagnoses: list[NameCount]
+
+
 class RiskBand(BaseModel):
     """A tenth of the test records, from lowest to highest estimate."""
 
@@ -387,6 +409,52 @@ class ModelReport(BaseModel):
     levels: list[LevelRate]
     bands: list[RiskBand]
     groups: list[GroupResult]
+
+
+# ------------------------------------------------------------
+# Administration
+# ------------------------------------------------------------
+
+class Role(BaseModel):
+    role: str
+    description: str | None
+    can_view_patients: bool
+    can_view_risks: bool
+    can_review_risks: bool
+    can_manage_users: bool
+    can_view_finances: bool
+    users: int
+
+
+class DoctorChange(BaseModel):
+    department_id: UUID | None = None
+    availability_status: Literal[
+        "Available", "Busy", "On Leave", "Emergency Duty"] | None = None
+    status: Literal["Active", "Inactive", "On Leave"] | None = None
+
+
+class TableSize(BaseModel):
+    """records is MySQL's own estimate."""
+
+    name: str
+    records: int
+    megabytes: float
+
+
+class ModelFile(BaseModel):
+    name: str
+    version: str
+    trained_on: date
+    data: str
+    training_records: int
+    file_present: bool
+
+
+class SystemStatus(BaseModel):
+    database_version: str
+    database_answer_ms: float
+    tables: list[TableSize]
+    models: list[ModelFile]
 
 
 # ------------------------------------------------------------

@@ -48,6 +48,15 @@ export function series(items, timeKey, keys) {
     .sort((a, b) => a.time.localeCompare(b.time));
 }
 
+/** Admissions for each value of a key as [value, sum], most first. */
+export function sumBy(rows, key) {
+  const sums = new Map();
+  for (const row of rows) {
+    sums.set(row[key], (sums.get(row[key]) ?? 0) + row.admissions);
+  }
+  return [...sums].sort((a, b) => b[1] - a[1]);
+}
+
 export function greeting(hour = new Date().getHours()) {
   if (hour < 12) return "Good morning";
   return hour < 17 ? "Good afternoon" : "Good evening";

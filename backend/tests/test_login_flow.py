@@ -165,6 +165,44 @@ def test_renaming_a_user(new_user, admin):
         e["action_description"] for e in entries}
 
 
+def test_roles_and_system_status(admin):
+    roles = {r["role"]: r for r in client.get(
+        "/api/v1/roles", headers=admin).json()}
+    assert roles["Admin"]["users"] and roles["Admin"]["can_manage_users"]
+    assert not roles["Admin"]["can_view_patients"]
+    # A patient has no general rights at all.
+    assert not any(value for key, value in roles["Patient"].items()
+                   if key.startswith("can_"))
+    system = client.get("/api/v1/system", headers=admin).json()
+    assert len(system["models"]) == 8
+    assert all(m["file_present"] for m in system["models"])
+    assert {"patients", "audit_log"} <= {t["name"] for t in system["tables"]}
+
+
+def test_changing_a_doctor(admin):
+    doctor = client.get("/api/v1/doctors", headers=admin,
+                        params={"page_size": 100}).json()["items"][-1]
+    departments = client.get("/api/v1/departments", headers=admin).json()
+    other = next(d["department_id"] for d in departments
+                 if d["department_id"] != doctor["department_id"])
+    url = f"/api/v1/doctors/{doctor['doctor_id']}"
+    changed = client.patch(url, headers=admin, json={
+        "department_id": other, "status": "On Leave"})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["department_id"] == other
+    assert changed.json()["status"] == "On Leave"
+    assert changed.json()["last_name"] == doctor["last_name"]
+    assert client.patch(url, headers=admin, json={
+        "department_id": str(uuid4())}).status_code == 422
+    assert client.patch(url, headers=admin, json={
+        "status": "Retired"}).status_code == 422
+    entries = client.get("/api/v1/audit-log", headers=admin, params={
+        "record_id": doctor["doctor_id"]}).json()["items"]
+    assert entries[0]["action_description"] == "Changed department, status"
+    client.patch(url, headers=admin, json={
+        "department_id": doctor["department_id"], "status": "Active"})
+
+
 def test_user_summary(new_user, admin):
     def summary():
         return client.get("/api/v1/users/summary", headers=admin).json()

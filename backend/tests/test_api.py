@@ -104,7 +104,9 @@ def test_search_treats_wildcards_as_text():
 def test_medical_data_can_only_be_read():
     """Doctors can add follow-ups; everything else is read-only."""
     for path, operations in app.openapi()["paths"].items():
-        if "/patients" in path or "/doctors" in path:
+        if path == "/api/v1/doctors/{doctor_id}":
+            assert set(operations) == {"get", "patch"}    # admins only
+        elif "/patients" in path or "/doctors" in path:
             assert set(operations) == (
                 {"get", "post"} if path.endswith("/follow-ups") else {"get"})
 
@@ -149,7 +151,9 @@ def test_roles_without_patient_access(client_with, audit, role, path):
 def test_only_admins_manage_users(client_with, role):
     client = client_with(FakeDatabase(), make_user(role))
     for method, path in (
-        ("GET", "/users"), ("GET", "/users/summary"), ("POST", "/users"), ("GET", "/audit-log"),
+        ("GET", "/users"), ("GET", "/users/summary"), ("POST", "/users"),
+        ("GET", "/audit-log"), ("GET", "/roles"), ("GET", "/system"),
+        ("PATCH", f"/doctors/{PATIENT}"),
         ("PATCH", f"/users/{PATIENT}"),
         ("PATCH", f"/users/{PATIENT}/status"),
         ("POST", f"/users/{PATIENT}/reset-password"),

@@ -3,7 +3,7 @@
 import json
 import threading
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime
 from functools import lru_cache
 
@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 
 from ..config import PROJECT_ROOT
 from ..dependencies import DatabaseDep, not_deleted
-from ..schemas import ModelReport, Totals
+from ..schemas import HospitalTotals, ModelReport, Totals
 from .risks import DISEASES, READMISSION, from_model, risk_name
 
 
@@ -20,8 +20,20 @@ router = APIRouter(prefix="/analytics", tags=["Analytics"])
 MODEL_DIR = PROJECT_ROOT / "models/trained"
 # Counting takes a few seconds, so a result is reused for ten minutes.
 KEEP_SECONDS = 600
-_lock = threading.Lock()
+# One lock for each result, so that one count does not hold up another.
+_locks = defaultdict(threading.Lock)
 _saved: dict = {}
+
+
+def kept(name: str, db, count) -> dict:
+    """The last result of a slow count, or a new one."""
+    with _locks[name]:
+        found = _saved.get(name)
+        if (not found or found["database"] is not db
+                or time.monotonic() - found["at"] > KEEP_SECONDS):
+            found = _saved[name] = {
+                "result": count(db), "database": db, "at": time.monotonic()}
+        return found["result"]
 
 
 def count_totals(db) -> dict:
@@ -74,12 +86,54 @@ def count_totals(db) -> dict:
 @router.get("/totals", response_model=Totals)
 def totals(db: DatabaseDep):
     """Patients by age, and Medium and High results by risk."""
-    with _lock:
-        if (not _saved or _saved["database"] is not db
-                or time.monotonic() - _saved["at"] > KEEP_SECONDS):
-            _saved.update(totals=count_totals(db), database=db,
-                          at=time.monotonic())
-        return _saved["totals"]
+    return kept("totals", db, count_totals)
+
+
+def count_hospital(db) -> dict:
+    departments = {row["id"]: row["name"] for row in db.fetch_all(
+        "SELECT dep.Department_ID AS id, dep.Department_Name AS name "
+        "FROM departments dep")}
+    # One pass over the admissions; names are added here, not by a join.
+    admissions = db.fetch_all(
+        f"""
+        SELECT a.Department_ID AS department, YEAR(a.Admission_Date) AS year,
+               a.Admission_Type AS admission_type, COUNT(*) AS admissions,
+               COALESCE(SUM(a.Length_of_Stay), 0) AS days,
+               MAX(a.Admission_Date) AS latest
+        FROM admissions a WHERE {not_deleted('a')}
+        GROUP BY department, year, admission_type
+        """)
+    # Read from an index alone. The API cannot delete a diagnosis.
+    counts = db.fetch_all(
+        "SELECT g.Disease_ID AS id, COUNT(*) AS found FROM diagnoses g "
+        "GROUP BY g.Disease_ID")
+    names = {row["id"]: row["name"] for row in db.fetch_all(
+        "SELECT s.Disease_ID AS id, s.Disease_Name AS name "
+        "FROM diseases s")}
+    # The same disease can be listed under several ICD-10 codes.
+    diagnoses = Counter()
+    for row in counts:
+        diagnoses[names[row["id"]]] += row["found"]
+    latest = max((row.pop("latest") for row in admissions), default=None)
+    return {
+        "counted_at": datetime.now().replace(microsecond=0),
+        "latest_admission": latest and latest.date(),
+        "admissions": [{**row, "department": departments[row["department"]]}
+                       for row in admissions],
+        "genders": db.fetch_all(
+            f"""
+            SELECT p.Gender AS name, COUNT(*) AS count FROM patients p
+            WHERE {not_deleted('p')} GROUP BY p.Gender ORDER BY count DESC
+            """),
+        "diagnoses": [{"name": name, "count": count}
+                      for name, count in diagnoses.most_common(15)],
+    }
+
+
+@router.get("/hospital", response_model=HospitalTotals)
+def hospital(db: DatabaseDep):
+    """Admissions by year, department and type, and common diagnoses."""
+    return kept("hospital", db, count_hospital)
 
 
 def report(risk: str, name: str, details: dict, result: dict) -> dict:

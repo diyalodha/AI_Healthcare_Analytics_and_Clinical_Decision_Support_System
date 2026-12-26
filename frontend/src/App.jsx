@@ -10,11 +10,14 @@ import Account from "./pages/Account.jsx";
 import Analytics from "./pages/Analytics.jsx";
 import AuditLog from "./pages/AuditLog.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import Doctors from "./pages/Doctors.jsx";
 import Login from "./pages/Login.jsx";
 import NewPassword from "./pages/NewPassword.jsx";
 import Patient from "./pages/Patient.jsx";
 import Patients from "./pages/Patients.jsx";
 import Reviews from "./pages/Reviews.jsx";
+import Roles from "./pages/Roles.jsx";
+import System from "./pages/System.jsx";
 import Users from "./pages/Users.jsx";
 import QuickSearch from "./QuickSearch.jsx";
 import { ThemeSwitch } from "./theme.jsx";
@@ -30,8 +33,11 @@ function pagesFor(user) {
     user.can_review_risks && ["/reviews", "Reviews", <Reviews />, "reviews"],
     user.can_view_patients && ["/patients", "Patients", <Patients />, "patients"],
     user.can_manage_users && ["/users", "Users", <Users me={user} />, "users"],
+    user.can_manage_users && ["/doctors", "Doctors", <Doctors />, "doctors"],
+    user.can_manage_users && ["/roles", "Permissions", <Roles />, "roles"],
     user.can_manage_users && ["/audit-log", "Audit log", <AuditLog />, "audit"],
     !onlyTotals && ["/analytics", "Analytics", <Analytics />, "analytics"],
+    user.can_manage_users && ["/system", "System", <System />, "system"],
     ["/account", "My account", <Account me={user} />, "account"],
   ].filter(Boolean);
 }

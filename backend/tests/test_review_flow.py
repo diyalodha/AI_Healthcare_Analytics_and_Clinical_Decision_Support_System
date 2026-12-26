@@ -259,7 +259,12 @@ def test_predictions_cannot_be_changed():
         "DELETE FROM disease_risk_predictions WHERE 1 = 0",
         "UPDATE ai_feedback SET Feedback_Comments = 'x' WHERE 1 = 0",
         "DELETE FROM ai_feedback WHERE 1 = 0",
-        "INSERT INTO diagnoses (Patient_ID) VALUES ('x')",
+        "UPDATE diagnoses SET Disease_ID = 'x' WHERE 1 = 0",
+        "DELETE FROM diagnoses WHERE 1 = 0",
+        "UPDATE clinical_notes SET Clinical_Note = 'x' WHERE 1 = 0",
+        "DELETE FROM notifications WHERE 1 = 0",
+        "INSERT INTO patients (First_Name) VALUES ('x')",
+        "UPDATE roles SET Can_Manage_Users = 1 WHERE 1 = 0",
     ):
         with pytest.raises(Exception) as caught:
             with get_database().transaction() as cursor:

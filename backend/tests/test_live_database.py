@@ -192,6 +192,18 @@ def test_doctors_and_departments(client):
     assert doctors["total"] > 0
     doctor_id = doctors["items"][0]["doctor_id"]
     assert client.get(f"/api/v1/doctors/{doctor_id}").status_code == 200
+    assert sum(d["doctors"] for d in departments) == doctors["total"]
+
+
+def test_hospital_totals(client):
+    found = client.get("/api/v1/analytics/hospital").json()
+    db = get_database()
+    assert sum(a["admissions"] for a in found["admissions"]) == db.fetch_one(
+        "SELECT COUNT(*) AS n FROM admissions")["n"]
+    assert sum(g["count"] for g in found["genders"]) == client.get(
+        "/api/v1/analytics/totals").json()["patients"]
+    names = [d["name"] for d in found["diagnoses"]]
+    assert names and len(names) == len(set(names))
 
 
 def test_account_cannot_write():

@@ -225,7 +225,7 @@ With the database loaded, set up and start the API from the project root:
 .venv\Scripts\python.exe -m uvicorn backend.app.main:app
 ```
 
-The two setup scripts are run once. After the risk predictions are saved (see `documentation/AI_Model_Documentation.md`), also run `backend.setup_decision_support` once. Interactive API documentation is at http://127.0.0.1:8000/docs. See `documentation/API_Documentation.md` for the endpoints and roles.
+The two setup scripts are run once. After the risk predictions are saved (see `documentation/AI_Model_Documentation.md`), also run `backend.setup_decision_support` and `backend.setup_portals` once. Interactive API documentation is at http://127.0.0.1:8000/docs. See `documentation/API_Documentation.md` for the endpoints and roles.
 
 Run the tests with:
 

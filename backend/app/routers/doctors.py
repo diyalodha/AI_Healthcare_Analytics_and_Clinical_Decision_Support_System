@@ -45,7 +45,10 @@ def list_departments(db: DatabaseDep):
                dep.Department_Type AS department_type,
                dep.Location AS location,
                dep.Floor_Number AS floor_number,
-               dep.Status AS status
+               dep.Status AS status,
+               (SELECT COUNT(*) FROM doctors d
+                WHERE d.Department_ID = dep.Department_ID
+                  AND {not_deleted('d')}) AS doctors
         FROM departments dep
         WHERE {not_deleted('dep')}
         ORDER BY dep.Department_Name

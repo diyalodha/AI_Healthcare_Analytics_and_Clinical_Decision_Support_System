@@ -16,20 +16,20 @@ This takes two to three minutes and needs no password. It starts its own MySQL s
 
 | Test | What it covers | Result |
 |---|---|---|
-| API and database | 171 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, follow-ups, audit log and models | All passed |
-| Website functions | 8 tests of dates, ages, trends and the wording of reasons | All passed |
-| Browser | 11 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
-| Many users at once | 40 users for 12 seconds, 393 requests | No failures, and no doctor saw another doctor's patients |
+| API and database | 174 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, follow-ups, audit log and models | All passed |
+| Website functions | 9 tests of dates, ages, totals, trends and the wording of reasons | All passed |
+| Browser | 12 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
+| Many users at once | 40 users for 12 seconds, 211 requests | No failures, and no doctor saw another doctor's patients |
 
 The browser tests also check every page they visit for script errors, content wider than the screen, and accessibility problems (axe-core). One of them uses a phone-sized screen in dark mode.
 
-The number of requests depends on what else the laptop is doing: runs on the same day answered between 393 and 1,494. In the slowest run, half of the what-if answers, which run the models, took less than 1.6 seconds and 95% less than 2.5 seconds. This was measured with 400 patients. It does not show how many users the full database can serve.
+The number of requests depends on what else the laptop is doing: full runs on the same day answered between 211 and 1,494. In a direct comparison on the same server, the first version of the website and the current one answered the same number (about 950 in 12 seconds). With the what-if lab, which runs seven models for each request, it was 432. This was measured with 400 patients. It does not show how many users the full database can serve.
 
 ## Checks on the full database
 
 | Check | Result |
 |---|---|
-| API tests that only read (the others need the test server) | 148 passed, 23 skipped |
+| API tests that only read (the others need the test server) | 149 passed, 25 skipped |
 | Links between tables | 25,748,016 rows, none pointing to a missing record |
 | Comparison with the source files | See `Source_Comparison_Report.md` |
 | List of results waiting for review | 1.4 to 1.9 seconds |
