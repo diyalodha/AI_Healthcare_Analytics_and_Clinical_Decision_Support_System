@@ -4,20 +4,27 @@ import { dayAndTime, LEVELS, number, percent, sentence } from "../format.js";
 
 const TONES = { High: "strong", Medium: "soft" };
 
-function Totals({ data }) {
-  const sum = (part) => data.results.reduce((n, r) => n + r[part], 0);
-  const risks = new Map(data.results.map((r) => [r.risk, r.name]));
-  const count = (risk, level) => {
-    const row = data.results.find((r) => r.risk === risk && r.level === level);
-    return row ? row.waiting + row.reviewed : 0;
-  };
+/** Medium and High results for each risk, most first. */
+export function ResultsByRisk({ caption, counts }) {
+  const risks = new Map(counts.map((c) => [c.risk, c.name]));
+  const count = (risk, level) => counts.find(
+    (c) => c.risk === risk && c.level === level)?.count ?? 0;
   const rows = [...risks].map(([risk, name]) => ({
     key: risk,
     name: sentence(name),
     parts: ["High", "Medium"].map((level) => (
       { name: level, value: count(risk, level), tone: TONES[level] })),
-  })).sort((a, b) => count(b.key, "High") + count(b.key, "Medium")
-    - count(a.key, "High") - count(a.key, "Medium"));
+  }));
+  const total = (row) => row.parts[0].value + row.parts[1].value;
+  rows.sort((a, b) => total(b) - total(a));
+  return (
+    <Bars caption={caption} rows={rows}
+      legend={[["High", "strong"], ["Medium", "soft"]]} />
+  );
+}
+
+function Totals({ data }) {
+  const sum = (part) => data.results.reduce((n, r) => n + r[part], 0);
   return (
     <>
       <div className="tiles">
@@ -27,8 +34,8 @@ function Totals({ data }) {
       </div>
       <div className="cards">
         <div className="card">
-          <Bars caption="Results by risk" rows={rows}
-            legend={[["High", "strong"], ["Medium", "soft"]]} />
+          <ResultsByRisk caption="Results by risk" counts={data.results.map(
+            (r) => ({ ...r, count: r.waiting + r.reviewed }))} />
         </div>
         <div className="card">
           <Bars caption="Patients by age" rows={data.ages.map((group) => ({
@@ -73,12 +80,12 @@ function Models({ data }) {
   );
 }
 
-export default function Analytics() {
+export default function Analytics({ title = "Analytics" }) {
   const totals = useApi("/analytics/totals");
   const models = useApi("/analytics/models");
   return (
     <>
-      <h1>Analytics</h1>
+      <h1>{title}</h1>
       <section>
         <h2>This system</h2>
         <Loaded from={totals}>{(data) => <Totals data={data} />}</Loaded>

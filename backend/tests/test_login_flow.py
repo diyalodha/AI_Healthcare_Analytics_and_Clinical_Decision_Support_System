@@ -165,6 +165,22 @@ def test_renaming_a_user(new_user, admin):
         e["action_description"] for e in entries}
 
 
+def test_user_summary(new_user, admin):
+    def summary():
+        return client.get("/api/v1/users/summary", headers=admin).json()
+    before = summary()
+    username, _ = new_user("Data Analyst", ready=False)
+    for _ in range(5):
+        log_in(username, "wrong-password")
+    after = summary()
+    for name, change in (("active", 1), ("waiting_for_first_login", 1),
+                         ("locked", 1)):
+        assert after[name] == before[name] + change
+    assert after["failed_logins"] >= before["failed_logins"] + 5
+    assert sum(r["users"] for r in after["roles"]) == 1 + sum(
+        r["users"] for r in before["roles"])
+
+
 def test_admin_cannot_lock_themselves_out(admin):
     own_id = client.get("/api/v1/auth/me", headers=admin).json()["user_id"]
     assert client.patch(f"/api/v1/users/{own_id}/status", headers=admin,

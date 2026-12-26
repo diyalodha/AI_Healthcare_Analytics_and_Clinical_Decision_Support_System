@@ -5,7 +5,7 @@ import {
   comparedWithAverage, day, number, percent, sentence,
 } from "../format.js";
 
-const RISKS = {
+export const RISKS = {
   hypertension: "High blood pressure", heart_disease: "Coronary heart disease",
   stroke: "Stroke", diabetes: "Diabetes", copd: "COPD", asthma: "Asthma",
   kidney_disease: "Chronic kidney disease",

@@ -297,6 +297,11 @@ class FollowUp(BaseModel):
     created_at: datetime
 
 
+class UpcomingFollowUp(FollowUp):
+    patient_id: str
+    patient_name: str
+
+
 # ------------------------------------------------------------
 # Totals and model results
 # ------------------------------------------------------------
@@ -430,6 +435,23 @@ class User(BaseModel):
     last_login: datetime | None
     must_change_password: bool
     is_locked: bool
+
+
+class RoleCount(BaseModel):
+    role: str
+    users: int
+
+
+class UserSummary(BaseModel):
+    """Accounts now, and what happened in the last 24 hours."""
+
+    roles: list[RoleCount]
+    active: int
+    waiting_for_first_login: int
+    locked: int
+    logins: int
+    failed_logins: int
+    refused_requests: int
 
 
 class AuditEntry(BaseModel):

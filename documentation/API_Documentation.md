@@ -52,6 +52,7 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/patients/{patient_id}/risks/{disease}` | One disease estimate with its reasons, including Low | Doctor, Nurse |
 | GET | `/risk-reviews` | Results waiting for review, with counts; filter by `risk`, `level` | Doctor |
 | POST | `/risk-reviews/{result_id}` | Approve or reject a result | Doctor |
+| GET | `/follow-ups` | Upcoming follow-ups: the ones a doctor planned, or all for a nurse | Doctor, Nurse |
 | GET | `/patients/{patient_id}/follow-ups` | Planned follow-ups | Doctor, Nurse |
 | POST | `/patients/{patient_id}/follow-ups` | Plan a follow-up | Doctor |
 | GET | `/analytics/totals` | Patients by age, and Medium and High results by risk; counted again after ten minutes | Logged in |
@@ -60,6 +61,7 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/doctors` | List doctors; filter by `search`, `specialization`, `department_id` | Logged in |
 | GET | `/doctors/{doctor_id}` | Doctor details | Logged in |
 | GET | `/users` | List accounts | Admin |
+| GET | `/users/summary` | Accounts by role, and logins, failed logins and refused requests in the last 24 hours | Admin |
 | POST | `/users` | Create an account | Admin |
 | PATCH | `/users/{user_id}` | Change the username or full name | Admin |
 | PATCH | `/users/{user_id}/status` | Activate or deactivate an account | Admin |

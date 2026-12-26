@@ -43,6 +43,34 @@ GRANTS = (
 )
 
 
+def prepare(connection) -> None:
+    cursor = connection.cursor()
+    cursor.execute(
+        "UPDATE roles SET Can_View_AI_Predictions = 1, "
+        "Updated_By = 'setup' WHERE Role_Name = 'Nurse' "
+        "AND COALESCE(Can_View_AI_Predictions, 0) = 0")
+    nurse = cursor.rowcount
+    cursor.execute(
+        """
+        UPDATE patient_explainable_ai_results_map m
+        JOIN prediction_sessions s
+          ON s.Prediction_Session_ID = m.Prediction_Session_ID
+        SET m.AI_Risk_Level = s.Risk_Level, m.Updated_By = 'setup'
+        WHERE m.Created_By = 'ML_MODEL' AND s.Created_By = 'ML_MODEL'
+          AND NOT m.AI_Risk_Level <=> s.Risk_Level
+        """)
+    levels = cursor.rowcount
+    connection.commit()
+    print("1. Nurse role: "
+          + ("can now view risk estimates" if nurse
+             else "already allowed"))
+    print(f"2. Readmission risk levels: {levels:,} mapping rows "
+          "corrected")
+    for grant in GRANTS:
+        cursor.execute(f"GRANT {grant} TO {API_ACCOUNT}")
+    print("3. API account permissions: set")
+
+
 def main() -> int:
     connection = None
     try:
@@ -50,31 +78,7 @@ def main() -> int:
             host="localhost", user="root", database=DATABASE,
             password=getpass.getpass("MySQL root password (hidden): "),
         )
-        cursor = connection.cursor()
-        cursor.execute(
-            "UPDATE roles SET Can_View_AI_Predictions = 1, "
-            "Updated_By = 'setup' WHERE Role_Name = 'Nurse' "
-            "AND COALESCE(Can_View_AI_Predictions, 0) = 0")
-        nurse = cursor.rowcount
-        cursor.execute(
-            """
-            UPDATE patient_explainable_ai_results_map m
-            JOIN prediction_sessions s
-              ON s.Prediction_Session_ID = m.Prediction_Session_ID
-            SET m.AI_Risk_Level = s.Risk_Level, m.Updated_By = 'setup'
-            WHERE m.Created_By = 'ML_MODEL' AND s.Created_By = 'ML_MODEL'
-              AND NOT m.AI_Risk_Level <=> s.Risk_Level
-            """)
-        levels = cursor.rowcount
-        connection.commit()
-        print("1. Nurse role: "
-              + ("can now view risk estimates" if nurse
-                 else "already allowed"))
-        print(f"2. Readmission risk levels: {levels:,} mapping rows "
-              "corrected")
-        for grant in GRANTS:
-            cursor.execute(f"GRANT {grant} TO {API_ACCOUNT}")
-        print("3. API account permissions: set")
+        prepare(connection)
     except mysql.connector.Error as error:
         print(f"STOPPED: {error}\nFix the cause and run this again.")
         return 1

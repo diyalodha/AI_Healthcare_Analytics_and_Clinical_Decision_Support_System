@@ -8,6 +8,7 @@ import { ErrorBox, Loading, SafetyNet } from "./components.jsx";
 import Account from "./pages/Account.jsx";
 import Analytics from "./pages/Analytics.jsx";
 import AuditLog from "./pages/AuditLog.jsx";
+import Dashboard from "./pages/Dashboard.jsx";
 import Login from "./pages/Login.jsx";
 import NewPassword from "./pages/NewPassword.jsx";
 import Patient from "./pages/Patient.jsx";
@@ -17,12 +18,16 @@ import Users from "./pages/Users.jsx";
 
 /** The pages this user may open. The API checks every request as well. */
 function pagesFor(user) {
+  // Without patients or users to manage, the dashboard is the analytics.
+  const onlyTotals = !user.can_view_patients && !user.can_manage_users;
   return [
+    ["/", "Dashboard", onlyTotals ? <Analytics title="Dashboard" />
+      : <Dashboard me={user} />],
     user.can_review_risks && ["/reviews", "Reviews", <Reviews />],
     user.can_view_patients && ["/patients", "Patients", <Patients />],
     user.can_manage_users && ["/users", "Users", <Users me={user} />],
     user.can_manage_users && ["/audit-log", "Audit log", <AuditLog />],
-    ["/analytics", "Analytics", <Analytics />],
+    !onlyTotals && ["/analytics", "Analytics", <Analytics />],
     ["/account", "My account", <Account me={user} />],
   ].filter(Boolean);
 }
@@ -90,7 +95,7 @@ export default function App() {
         </div>
         <nav aria-label="Main">
           {pages.map(([path, name]) => (
-            <NavLink key={path} to={path}>{name}</NavLink>
+            <NavLink key={path} to={path} end={path === "/"}>{name}</NavLink>
           ))}
         </nav>
         <div className="who">
@@ -111,7 +116,7 @@ export default function App() {
           {user.can_view_patients && (
             <Route path="/patients/:id" element={<Patient me={user} />} />
           )}
-          <Route path="*" element={<Navigate to={pages[0][0]} replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes></SafetyNet>
         <footer>
           Academic project with synthetic patients. Estimates support a

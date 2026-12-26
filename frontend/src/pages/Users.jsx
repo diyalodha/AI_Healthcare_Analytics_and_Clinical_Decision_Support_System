@@ -215,7 +215,7 @@ export default function Users({ me }) {
               : u.must_change_password && u.account_status === "Active"
                 ? "Waiting for first login" : u.account_status)],
             ["Last login (UTC)", (u) => dayAndTime(u.last_login) || null],
-            ["", (u) => (
+            ["Change", (u) => (
               <button className="quiet" aria-label={`Edit ${u.username}`}
                 onClick={() => show(u)}>Edit</button>
             )],

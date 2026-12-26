@@ -1,0 +1,105 @@
+"""Many users at once: every answer must be correct, and none may fail.
+
+Started by run_all.py, on its temporary server only.
+"""
+
+import os
+import random
+import statistics
+import sys
+import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+import httpx
+
+
+USERS, SECONDS = 40, 12
+PASSWORD = "load-test-password"
+
+
+def main() -> int:
+    base = os.environ["E2E_URL"] + "/api/v1"
+    http = httpx.Client(
+        base_url=base, timeout=30, trust_env=False,
+        limits=httpx.Limits(max_connections=USERS))
+
+    def log_in(username, password):
+        answer = http.post("/auth/login", data={
+            "username": username, "password": password})
+        answer.raise_for_status()
+        return {"Authorization": f"Bearer {answer.json()['access_token']}"}
+
+    admin = log_in(os.environ["HEALTHCARE_TEST_ADMIN"],
+                   os.environ["HEALTHCARE_TEST_PASSWORD"])
+    doctors = http.get("/doctors", headers=admin).json()["items"]
+
+    def create(role, doctor=None):
+        name = f"load-{uuid4().hex[:10]}"
+        http.post("/users", headers=admin, json={
+            "username": name, "full_name": "Load Test", "role": role,
+            "temporary_password": "temporary-password",
+            "doctor_id": doctor}).raise_for_status()
+        http.post("/auth/change-password",
+                  headers=log_in(name, "temporary-password"),
+                  json={"current_password": "temporary-password",
+                        "new_password": PASSWORD}).raise_for_status()
+        return log_in(name, PASSWORD)
+
+    # Each doctor's own patients, to notice answers that get mixed up.
+    people = []
+    for doctor in doctors[:4]:
+        token = create("Doctor", doctor["doctor_id"])
+        own = {p["patient_id"] for page in (1, 2) for p in http.get(
+            "/patients", headers=token,
+            params={"page_size": 100, "page": page}).json()["items"]}
+        people.append((token, own, True))
+    nurse = create("Nurse")
+    everyone = {p["patient_id"] for p in http.get(
+        "/patients", headers=nurse,
+        params={"page_size": 100}).json()["items"]}
+    people.append((nurse, everyone, False))
+
+    times, codes, mixed = defaultdict(list), Counter(), 0
+    end = time.monotonic() + SECONDS
+
+    def work(number):
+        nonlocal mixed
+        token, own, is_doctor = people[number % len(people)]
+        pick = random.Random(number)
+        while time.monotonic() < end:
+            patient = pick.choice(sorted(own))
+            path = pick.choice([
+                "/patients", f"/patients/{patient}",
+                f"/patients/{patient}/risks",
+                f"/patients/{patient}/diagnoses",
+                f"/patients/{patient}/lab-results", "/follow-ups",
+                "/analytics/totals",
+                *(["/risk-reviews"] if is_doctor else [])])
+            started = time.perf_counter()
+            answer = http.get(path, headers=token)
+            name = path.replace(patient, "{id}")
+            times[name].append(time.perf_counter() - started)
+            codes[answer.status_code] += 1
+            if is_doctor and path in ("/patients", "/risk-reviews"):
+                if not {p["patient_id"] for p in answer.json()["items"]
+                        } <= own:
+                    mixed += 1
+
+    with ThreadPoolExecutor(USERS) as pool:
+        list(pool.map(work, range(USERS)))
+
+    total = sum(codes.values())
+    print(f"{USERS} users at once: {total:,} requests in {SECONDS} seconds, "
+          f"answers {dict(codes)}, wrong patients shown: {mixed}")
+    for name, values in sorted(times.items()):
+        values.sort()
+        print(f"  {name:28}{len(values):6,}  middle "
+              f"{statistics.median(values):5.2f}s  slowest 5% over "
+              f"{values[int(len(values) * 0.95)]:5.2f}s")
+    return 0 if set(codes) == {200} and not mixed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

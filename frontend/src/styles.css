@@ -64,11 +64,17 @@ footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line);
 .refreshing { opacity: .55; }
 .tiles { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0 0 1.25rem; }
 .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1.1rem; min-width: 9rem; display: grid; }
+a.tile { color: inherit; text-decoration: none; }
+a.tile:hover { border-color: var(--accent); }
 .tile span { color: var(--ink-2); font-size: .9rem; }
 .tile strong { font-size: 1.7rem; font-weight: 650; line-height: 1.2; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .9rem 1.5rem; }
 .facts dt { color: var(--ink-2); font-size: .85rem; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.list { list-style: none; margin: 0 0 .75rem; padding: 0; }
+.list li { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; padding: .55rem 0; border-bottom: 1px solid var(--line); }
+.list li > span:last-child { grid-column: 1 / -1; color: var(--ink-2); font-size: .925rem; }
 
 /* Forms */
 .field { display: grid; gap: .25rem; margin: 0 0 .9rem; }

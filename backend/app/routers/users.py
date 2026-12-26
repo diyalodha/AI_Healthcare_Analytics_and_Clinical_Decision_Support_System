@@ -11,6 +11,7 @@ from ..auth import AuditDep, UserManagerDep
 from ..dependencies import DatabaseDep, PageDep, not_deleted
 from ..schemas import (
     AuditEntry, NewUser, Page, PasswordReset, User, UserNames, UserStatus,
+    UserSummary,
 )
 from ..security import hash_password
 
@@ -43,6 +44,41 @@ def list_users(manager: UserManagerDep, db: DatabaseDep, paging: PageDep):
         COLUMNS, f"users u WHERE {not_deleted('u')}", "u.Username", (),
         paging.page, paging.page_size,
     )
+
+
+@router.get("/users/summary", response_model=UserSummary)
+def summarise_users(manager: UserManagerDep, db: DatabaseDep):
+    roles = db.fetch_all(
+        f"""
+        SELECT COALESCE(u.Role_Name, 'No role') AS role, COUNT(*) AS users,
+               SUM(u.Account_Status = 'Active') AS active,
+               SUM(u.Account_Status = 'Active'
+                   AND u.Password_Last_Changed IS NULL) AS waiting,
+               SUM(COALESCE(u.Account_Locked_Until > UTC_TIMESTAMP(), 0))
+                   AS locked
+        FROM users u WHERE {not_deleted('u')}
+        GROUP BY role ORDER BY users DESC, role
+        """)
+    actions = db.fetch_all(
+        """
+        SELECT a.Action_Type = 'LOGIN' AS login,
+               a.Action_Status = 'Failed' AS failed, COUNT(*) AS entries
+        FROM audit_log a
+        WHERE a.Action_Timestamp >= NOW() - INTERVAL 1 DAY
+        GROUP BY login, failed
+        """)
+    counts = {(row["login"], row["failed"]): row["entries"]
+              for row in actions}
+
+    def total(name):
+        return sum(int(row[name]) for row in roles)
+    return {
+        "roles": roles, "active": total("active"),
+        "waiting_for_first_login": total("waiting"),
+        "locked": total("locked"), "logins": counts.get((1, 0), 0),
+        "failed_logins": counts.get((1, 1), 0),
+        "refused_requests": counts.get((0, 1), 0),
+    }
 
 
 @router.post("/users", response_model=User, status_code=201)

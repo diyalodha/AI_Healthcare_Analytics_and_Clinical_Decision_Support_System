@@ -15,13 +15,13 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ..auth import AuditDep, RiskReviewerDep, risk_viewer
+from ..auth import AuditDep, PatientViewerDep, RiskReviewerDep, risk_viewer
 from ..dependencies import (
     DatabaseDep, PageDep, PatientIdDep, not_deleted, own_patients,
 )
 from ..schemas import (
     DiseaseKey, FollowUp, NewFollowUp, Page, PatientRisks, Review,
-    ReviewList, ReviewSaved, RiskEstimate, RiskKey,
+    ReviewList, ReviewSaved, RiskEstimate, RiskKey, UpcomingFollowUp,
 )
 
 
@@ -401,6 +401,28 @@ FOLLOW_UP_COLUMNS = """
 """
 FOLLOW_UP_SOURCE = ("patient_care_followup_map f "
                     "LEFT JOIN doctors doc ON doc.Doctor_ID = f.Doctor_ID")
+
+
+@router.get("/follow-ups", response_model=Page[UpcomingFollowUp])
+def upcoming_follow_ups(user: PatientViewerDep, db: DatabaseDep,
+                        audit: AuditDep, paging: PageDep):
+    """From today on, soonest first. Doctors see those they planned."""
+    conditions = ["f.Followup_Status = 'Scheduled'",
+                  "f.Planned_Followup_Date >= CURDATE()",
+                  not_deleted("f"), not_deleted("p")]
+    params = ()
+    if not user.sees_all_patients:
+        conditions.append("f.Doctor_ID = %s")
+        params = (user.doctor_id,)
+    audit.record("VIEW", "Follow-ups", "Listed upcoming follow-ups", user,
+                 table="patient_care_followup_map")
+    return db.fetch_page(
+        f"{FOLLOW_UP_COLUMNS}, f.Patient_ID AS patient_id, "
+        "CONCAT(p.First_Name, ' ', p.Last_Name) AS patient_name",
+        f"{FOLLOW_UP_SOURCE} JOIN patients p ON p.Patient_ID = f.Patient_ID "
+        f"WHERE {' AND '.join(conditions)}",
+        "f.Planned_Followup_Date, f.Care_Followup_Map_ID",
+        params, paging.page, paging.page_size)
 
 
 @router.get("/patients/{patient_id}/follow-ups",

@@ -1,0 +1,134 @@
+"""Fills an empty test database with made-up patients.
+
+Used only by run_all.py, on its own temporary MySQL server. Nothing here
+is real, and it is never used to train a model or loaded into the project
+database. The same data is made every time.
+"""
+
+import random
+from datetime import date, datetime, timedelta
+from uuid import NAMESPACE_URL, uuid5
+
+
+# The doctor with the most patients, whom the browser tests log in as.
+BUSY_DOCTOR = ("Asha", "Testdoctor")
+FIRST_NAMES = ["Anita", "Arjun", "Fatima", "George", "Leela", "Omar",
+               "Priya", "Ravi"]
+LAST_NAMES = ["Bose", "Das", "Fernandes", "Iyer", "Khan", "Mehta", "Rao"]
+DISEASES = {
+    "I10": "Hypertension", "I25": "Coronary heart disease", "I63": "Stroke",
+    "E10": "Type 1 diabetes", "E11": "Type 2 diabetes", "J44": "COPD",
+    "J45": "Asthma", "N18": "Chronic kidney disease", "G40": "Epilepsy",
+}
+PATIENTS = 400
+
+
+def new_id(*parts) -> str:
+    return str(uuid5(NAMESPACE_URL, "test/" + "/".join(map(str, parts))))
+
+
+def fill(connection) -> None:
+    pick = random.Random(1)
+    now = datetime.now().replace(microsecond=0)
+    rows: dict[str, list[dict]] = {}
+
+    def add(table: str, key: str, **values) -> str:
+        found = rows.setdefault(table, [])
+        found.append({key: new_id(table, len(found)), **values})
+        return found[-1][key]
+
+    def count(table: str) -> int:
+        return len(rows.get(table, []))
+
+    departments = [
+        add("departments", "Department_ID", Department_Name=name,
+            Department_Code=name[:4].upper(), Department_Type="Clinical")
+        for name in ("Medicine", "Surgery", "Emergency")]
+    names = [BUSY_DOCTOR] + [
+        (pick.choice(FIRST_NAMES), pick.choice(LAST_NAMES))
+        for _ in range(11)]
+    doctors = [
+        add("doctors", "Doctor_ID", First_Name=first, Last_Name=last,
+            Gender="Female", Medical_License_No=f"TEST-{number}",
+            Qualification="MD", Specialization="General medicine",
+            Department_ID=pick.choice(departments),
+            Joining_Date=date(2015, 1, 1))
+        for number, (first, last) in enumerate(names)]
+    diseases = {
+        code: add("diseases", "Disease_ID", Disease_Name=name,
+                  ICD10_Code=f"{code}.9") for code, name in DISEASES.items()}
+    medicine = add("medications", "Medication_ID", Medication_Code="T1",
+                   Medication_Name="Testmedicine")
+    test = add("lab_tests", "Lab_Test_ID", Test_Code="GLU",
+               Test_Name="Blood glucose")
+
+    for number in range(PATIENTS):
+        # One in three belongs to the busy doctor.
+        doctor = doctors[0] if number % 3 == 0 else pick.choice(doctors[1:])
+        # The first patients are old and ill, so there is much to review.
+        years = 82 if number < 30 else pick.randint(1, 95)
+        patient = add(
+            "patients", "Patient_ID", First_Name=pick.choice(FIRST_NAMES),
+            Last_Name=pick.choice(LAST_NAMES),
+            Date_of_Birth=now.date() - timedelta(days=years * 366),
+            Gender=pick.choice(["Female", "Male"]),
+            Registration_Date=now.date(),
+            BMI=None if number % 40 == 39 else round(pick.uniform(18, 42), 2),
+            Smoking_Status=pick.choice(["Never", "Former", "Current"]),
+            City="Testville")
+        ill = 4 if number < 30 else pick.randint(0, 2)
+        codes = pick.sample(list(DISEASES), ill if years >= 18 else 0)
+        for code in codes:
+            when = now - timedelta(days=pick.randint(30, 300))
+            diagnosis = add(
+                "diagnoses", "Diagnosis_ID", Patient_ID=patient,
+                Doctor_ID=doctor, Disease_ID=diseases[code],
+                Diagnosis_Number=f"TD{count('diagnoses')}",
+                Diagnosis_Date=when, Diagnosis_Status="Confirmed")
+            prescription = add(
+                "prescriptions", "Prescription_ID", Diagnosis_ID=diagnosis,
+                Patient_ID=patient, Doctor_ID=doctor,
+                Prescription_Number=f"TP{count('prescriptions')}",
+                Prescription_Date=when)
+            # This table has no ID of its own.
+            rows.setdefault("prescription_medications", []).append({
+                "Prescription_ID": prescription, "Medication_ID": medicine,
+                "Dosage": "5 mg", "Frequency": "Once daily",
+                "Duration_Days": 10, "Route": "Oral",
+                "Medication_Status": "Active"})
+        # Several stays within a year give a higher readmission risk.
+        for stay in range(number % 5 if {"E10", "E11"} & set(codes) else 0):
+            start = now - timedelta(days=40 + 50 * stay)
+            add("admissions", "Admission_ID", Patient_ID=patient,
+                Department_ID=pick.choice(departments),
+                Admitting_Doctor_ID=doctor,
+                Admission_Number=f"TA{count('admissions')}",
+                Admission_Date=start, Admission_Type="Emergency",
+                Actual_Discharge_Date=(start + timedelta(days=9)).date(),
+                Length_of_Stay=9, Current_Status="Discharged")
+        for back in range(3):
+            when = now - timedelta(days=back * 30 + 1)
+            add("lab_results", "Lab_Result_ID", Patient_ID=patient,
+                Lab_Test_ID=test, Test_Date=when,
+                Numeric_Result_Value=pick.randint(70, 180), Unit="mg/dL",
+                Reference_Min_Value=70, Reference_Max_Value=120)
+            add("vital_signs", "Vital_Record_ID", Patient_ID=patient,
+                Recorded_DateTime=when, Heart_Rate_BPM=pick.randint(55, 110))
+        # Stands for the synthetic predictions that must never be shown.
+        session = add(
+            "prediction_sessions", "Prediction_Session_ID",
+            Patient_ID=patient, Prediction_Number=f"SYN-{number}",
+            Prediction_Type="Disease Risk", Model_Name="synthetic example")
+        add("explainable_ai_results", "XAI_Result_ID",
+            Prediction_Session_ID=session, Patient_ID=patient,
+            Prediction_Number=f"SYN-{number}",
+            Explanation_Text="synthetic example")
+
+    cursor = connection.cursor()
+    for table, found in rows.items():
+        columns = list(found[0])
+        cursor.executemany(
+            f"INSERT INTO {table} ({', '.join(columns)}) "
+            f"VALUES ({', '.join(['%s'] * len(columns))})",
+            [tuple(row[c] for c in columns) for row in found])
+    connection.commit()

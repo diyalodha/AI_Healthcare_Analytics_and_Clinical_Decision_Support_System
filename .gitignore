@@ -19,6 +19,9 @@ credentials/
 # Node
 node_modules/
 frontend/dist/
+
+# Temporary server of backend/tests/run_all.py
+.test_server/
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*

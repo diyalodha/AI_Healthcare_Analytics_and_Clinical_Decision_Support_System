@@ -83,7 +83,7 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 ├── backend/
 │   ├── app/                  FastAPI application
 │   ├── ml/                   Model training and predictions
-│   ├── tests/                Automated API tests
+│   ├── tests/                Automated tests
 │   ├── create_api_user.py    Creates the limited MySQL account
 │   ├── setup_login.py        Sets up roles and the first admin
 │   ├── setup_decision_support.py  Allows reviews and follow-ups
@@ -243,6 +243,14 @@ npm.cmd run build
 
 The API then serves it at http://127.0.0.1:8000 (restart the API after the first build). While changing the website, `npm.cmd run dev` shows changes at once at http://localhost:5173; the API must be running too. `npm.cmd test` runs the website's tests.
 
+To test the whole system on a temporary database with made-up patients, including the website in Chrome and many users at once (about two minutes, no password needed):
+
+```powershell
+.venv\Scripts\python.exe -m backend.tests.run_all
+```
+
+See `documentation/Testing_Report.md` for the results.
+
 ## Database and Data Privacy
 
 This project is intended for academic development, experimentation, and demonstration.
@@ -272,7 +280,9 @@ The repository includes:
 
 - Clinical decision support in the API: risk estimates with reasons, doctors' reviews and follow-ups. See `documentation/API_Documentation.md`.
 
-- A React website for doctors, nurses, admins and data analysts: reviews, patient records, risk charts with reasons, user management, audit log and analytics.
+- A React website for doctors, nurses, admins and data analysts: a dashboard for each role, reviews, patient records, risk charts with reasons, user management, audit log and analytics.
+
+- Automated tests of the database, API and website, and a security review. See `documentation/Testing_Report.md`.
 
 AI predictions in the database come from the trained models only where `Created_By` is `ML_MODEL`; the others are synthetic examples.
 
@@ -282,7 +292,7 @@ Potential improvements include:
 
 - Adding risk models for more diseases.
 - Adding more analytics, such as trends over time.
-- Adding deployment and end-to-end testing.
+- Adding deployment.
 - Adding model performance monitoring and reproducible evaluation workflows.
 
 ## Limitations and Disclaimer

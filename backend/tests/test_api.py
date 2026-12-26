@@ -135,7 +135,8 @@ def test_every_route_needs_a_login(client_with):
 
 
 @pytest.mark.parametrize("role", ["Admin", "Data Analyst"])
-@pytest.mark.parametrize("path", ["/api/v1/patients", *PATIENT_PATHS])
+@pytest.mark.parametrize(
+    "path", ["/api/v1/patients", "/api/v1/follow-ups", *PATIENT_PATHS])
 def test_roles_without_patient_access(client_with, audit, role, path):
     database = FakeDatabase()
     response = client_with(database, make_user(role)).get(path)
@@ -148,7 +149,7 @@ def test_roles_without_patient_access(client_with, audit, role, path):
 def test_only_admins_manage_users(client_with, role):
     client = client_with(FakeDatabase(), make_user(role))
     for method, path in (
-        ("GET", "/users"), ("POST", "/users"), ("GET", "/audit-log"),
+        ("GET", "/users"), ("GET", "/users/summary"), ("POST", "/users"), ("GET", "/audit-log"),
         ("PATCH", f"/users/{PATIENT}"),
         ("PATCH", f"/users/{PATIENT}/status"),
         ("POST", f"/users/{PATIENT}/reset-password"),

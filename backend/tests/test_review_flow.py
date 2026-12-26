@@ -176,8 +176,9 @@ def test_low_estimates_can_be_explained(doctor):
     checked = 0
     for patient in {r["patient_id"] for r in waiting(token)["items"]}:
         base = f"/api/v1/patients/{patient}/risks"
-        for estimate in client.get(base, headers=token).json()[
-                "diseases"]["estimates"]:
+        # Someone without a BMI has a readmission risk only.
+        diseases = client.get(base, headers=token).json()["diseases"]
+        for estimate in diseases["estimates"] if diseases else []:
             response = client.get(f"{base}/{estimate['risk']}",
                                   headers=token)
             assert response.status_code == 200, response.text
@@ -189,7 +190,7 @@ def test_low_estimates_can_be_explained(doctor):
     assert checked
 
 
-def test_follow_up(doctor):
+def test_follow_up(doctor, new_user):  # noqa: F811
     token, doctor_id = doctor
     row = waiting(token)["items"][0]
     url = f"/api/v1/patients/{row['patient_id']}/follow-ups"
@@ -202,6 +203,18 @@ def test_follow_up(doctor):
     assert (made["planned_date"], made["risk_level"], made["doctor_id"]) == (
         day, row["level"], doctor_id)
     assert made in client.get(url, headers=token).json()["items"]
+
+    def upcoming(who):
+        return {f["followup_id"]: f["patient_id"] for f in client.get(
+            "/api/v1/follow-ups", headers=who,
+            params={"page_size": 100}).json()["items"]}
+    assert upcoming(token)[made["followup_id"]] == row["patient_id"]
+    # Another doctor does not see it; a nurse does.
+    stranger = one("SELECT Doctor_ID AS id FROM doctors WHERE Doctor_ID <> "
+                   "%s LIMIT 1", doctor_id)["id"]
+    other = headers(new_user("Doctor", stranger)[0], FINAL)
+    assert made["followup_id"] not in upcoming(other)
+    assert made["followup_id"] in upcoming(headers(new_user()[0], FINAL))
 
 
 def test_predictions_cannot_be_changed():

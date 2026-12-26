@@ -111,7 +111,8 @@ export function Field({ label, hint, children }) {
 export function Table({ columns, rows, rowKey, empty = "Nothing found." }) {
   if (!rows.length) return <p className="muted">{empty}</p>;
   return (
-    <div className="scroll">
+    // Focusable, so that a wide table can be scrolled with the keyboard.
+    <div className="scroll" tabIndex={0} role="group" aria-label="Table">
       <table>
         <thead>
           <tr>{columns.map(([title, , kind]) => (

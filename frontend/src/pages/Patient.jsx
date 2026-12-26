@@ -46,7 +46,7 @@ const RECORDS = {
     ["Test", (r) => r.test_name],
     ["Result", (r) => `${r.numeric_result_value ?? r.result_value ?? "–"} ${r.unit ?? ""}`, "number"],
     ["Normal range", range, "number"],
-    ["", (r) => (r.abnormal_flag ? "Outside the range" : "")],
+    ["Note", (r) => (r.abnormal_flag ? "Outside the range" : "")],
   ]],
   "vital-signs": ["Vital signs", "vital_record_id", [
     ["Recorded", (r) => dayAndTime(r.recorded_datetime)],
