@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
-import { Loaded, Pager, Table, useApi } from "../components.jsx";
+import { Avatar, Loaded, Pager, Table, useApi } from "../components.jsx";
 import { age, day, dayAndTime } from "../format.js";
+import Icon from "../icons.jsx";
+import Trends from "../Trends.jsx";
 import FollowUps from "./FollowUps.jsx";
 import Risks from "./Risks.jsx";
+import Timeline from "./Timeline.jsx";
+import WhatIf from "./WhatIf.jsx";
 
 const range = (r) => (r.reference_min_value === null ? null
   : `${r.reference_min_value} – ${r.reference_max_value}`);
@@ -79,7 +83,8 @@ export default function Patient({ me }) {
   const [query, setQuery] = useSearchParams();
   const patient = useApi(`/patients/${id}`);
   const tabs = {
-    ...(me.can_view_risks && { risks: "Risk estimates" }),
+    ...(me.can_view_risks && { risks: "Risk estimates", "what-if": "What-if lab" }),
+    timeline: "Timeline",
     ...Object.fromEntries(
       Object.entries(RECORDS).map(([key, [title]]) => [key, title])),
     "follow-ups": "Follow-ups",
@@ -90,7 +95,15 @@ export default function Patient({ me }) {
   return (
     <Loaded from={patient}>{(p) => (
       <>
-        <h1>{[p.first_name, p.middle_name, p.last_name].filter(Boolean).join(" ")}</h1>
+        <div className="patient-head">
+          <Avatar name={`${p.first_name} ${p.last_name}`} />
+          <h1>{[p.first_name, p.middle_name, p.last_name].filter(Boolean).join(" ")}</h1>
+          {tab === "risks" && (
+            <button type="button" className="quiet" onClick={() => window.print()}>
+              <Icon name="print" />Print summary
+            </button>
+          )}
+        </div>
         <dl className="facts card">
           <div><dt>Age</dt><dd>{age(p.date_of_birth)} (born {day(p.date_of_birth)})</dd></div>
           <div><dt>Gender</dt><dd>{p.gender}</dd></div>
@@ -109,7 +122,11 @@ export default function Patient({ me }) {
           ))}
         </nav>
         {tab === "risks" && <Risks patientId={id} me={me} />}
+        {tab === "what-if" && <WhatIf patientId={id} />}
+        {tab === "timeline" && <Timeline patientId={id} />}
         {tab === "follow-ups" && <FollowUps patientId={id} me={me} />}
+        {["vital-signs", "lab-results"].includes(tab)
+          && <Trends key={`trends-${tab}`} patientId={id} tab={tab} />}
         {tab in RECORDS && <Records key={tab} patientId={id} tab={tab} />}
       </>
     )}</Loaded>

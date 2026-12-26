@@ -339,6 +339,40 @@ def explain_one(patients, known, disease: str, day: date):
     return next(predict(part, x).itertuples()), part["average_risk"]
 
 
+def what_if(patients, known, day: date, age=None, bmi=None, smoking=None,
+            switched=()):
+    """One patient's estimates as recorded, and with some inputs changed.
+
+    switched: diseases to treat as recorded if they are not, or as not
+    recorded if they are. Returns the inputs used and, for each disease,
+    (risk, level) before and after; None where the disease is recorded.
+    Returns None if the patient cannot be scored.
+    """
+    bundle, details = saved_models()
+    now, _ = disease_inputs(with_diseases(patients, known), day, details)
+    if now.empty:
+        return None
+    then = now.copy()
+    if age is not None:
+        then["Age"] = min(max((age - 20) // 5 + 1, 1), 13)
+    if bmi is not None:
+        then["BMI"] = float(bmi)
+    if smoking is not None:
+        then["Smoking"] = smoking
+    for disease in switched:
+        then[disease] = 1 - then[disease]
+
+    def score(part, x):
+        risk = part["model"].predict_proba(x[part["features"]])[:, 1]
+        return float(risk[0]), str(common.risk_level(risk, part)[0])
+
+    return now.iloc[0], {
+        disease: (None if now[disease].iloc[0] else score(part, now),
+                  None if then[disease].iloc[0] else score(part, then),
+                  part["average_risk"])
+        for disease, part in bundle["diseases"].items()}
+
+
 saved_models = lru_cache(load_models)
 
 

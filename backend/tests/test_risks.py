@@ -81,6 +81,13 @@ def test_one_disease(client_for, path, status):
         f"/api/v1/patients/{ID}/{path}").status_code == status
 
 
+@pytest.mark.parametrize("query", [
+    "age=17", "bmi=5", "smoking=Sometimes", "switched=flu", "age=x"])
+def test_invalid_what_if(client_for, query):
+    assert client_for(DOCTOR, Records()).get(
+        f"/api/v1/patients/{ID}/what-if?{query}").status_code == 422
+
+
 @pytest.mark.parametrize("role", ["Nurse", "Admin", "Data Analyst"])
 def test_only_doctors_review_and_plan(client_for, role):
     client = client_for(make_user(role), Records())

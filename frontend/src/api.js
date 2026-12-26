@@ -66,7 +66,9 @@ async function send(path, options = {}) {
 }
 
 export function get(path, params = {}, signal) {
-  const filled = Object.entries(params).filter(
+  // A list is sent as one entry for each value.
+  const filled = Object.entries(params).flatMap(([key, value]) =>
+    (Array.isArray(value) ? value : [value]).map((one) => [key, one])).filter(
     ([, value]) => value !== "" && value !== null && value !== undefined);
   const query = new URLSearchParams(filled).toString();
   return send(query ? `${path}?${query}` : path, { signal });

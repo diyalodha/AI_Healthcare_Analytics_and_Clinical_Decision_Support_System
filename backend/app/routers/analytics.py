@@ -94,6 +94,12 @@ def report(risk: str, name: str, details: dict, result: dict) -> dict:
         "levels": [{"level": row["level"],
                     "actual_percent": 100 * row["actual_rate"]}
                    for row in result["levels"]],
+        "bands": [{"estimated_percent": 100 * row["predicted"],
+                   "actual_percent": 100 * row["actual"]}
+                  for row in result["calibration"]],
+        "groups": [{"group": row["group"], "records": row["rows"],
+                    "auc": row["auc"], "recall_percent": 100 * row["recall"]}
+                   for row in result["groups"]],
     }
 
 

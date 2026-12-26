@@ -14,6 +14,7 @@ the website's packages (npm.cmd install in frontend).
 
 import getpass
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -38,6 +39,12 @@ MARKER = FOLDER / "made-by-run-all.txt"
 MYSQL_FOLDER = Path(os.getenv(
     "MYSQL_BIN", r"C:\Program Files\MySQL\MySQL Server 8.0\bin"))
 DATABASE = "healthcare_ai_db"
+# Python on Windows logs this when a browser closes a connection abruptly.
+# No request is lost, so it is not counted as an error.
+CLOSED_BY_BROWSER = re.compile(
+    r"Exception in callback _ProactorBasePipeTransport\._call_connection_lost"
+    r"[^\n]*\nhandle:[^\n]*\nTraceback[^\n]*\n(?:  [^\n]*\n)+"
+    r"ConnectionResetError: \[WinError 10054\][^\n]*\n?")
 
 
 def program(name: str) -> str:
@@ -194,7 +201,8 @@ def main() -> int:
         step("Browser tests", [npm, "run", "e2e", "--silent"], frontend)
         step("Many users at once", [
             sys.executable, "-m", "backend.tests.many_users"])
-        errors = (FOLDER / "api.log").read_text(errors="replace")
+        errors = CLOSED_BY_BROWSER.sub(
+            "", (FOLDER / "api.log").read_text(errors="replace"))
         results["No errors in the API log"] = not errors.strip()
         if errors.strip():
             print("\nAPI log:\n" + errors[-3000:])

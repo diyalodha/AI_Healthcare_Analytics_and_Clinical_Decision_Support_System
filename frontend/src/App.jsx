@@ -4,7 +4,8 @@ import {
 } from "react-router";
 
 import { get, hasToken, logOut, setToken, whenExpired } from "./api.js";
-import { ErrorBox, Loading, SafetyNet } from "./components.jsx";
+import { Avatar, Brand, ErrorBox, Loading, SafetyNet } from "./components.jsx";
+import Icon from "./icons.jsx";
 import Account from "./pages/Account.jsx";
 import Analytics from "./pages/Analytics.jsx";
 import AuditLog from "./pages/AuditLog.jsx";
@@ -15,20 +16,23 @@ import Patient from "./pages/Patient.jsx";
 import Patients from "./pages/Patients.jsx";
 import Reviews from "./pages/Reviews.jsx";
 import Users from "./pages/Users.jsx";
+import QuickSearch from "./QuickSearch.jsx";
+import { ThemeSwitch } from "./theme.jsx";
 
-/** The pages this user may open. The API checks every request as well. */
+/** The pages this user may open: [path, name, page, icon].
+ * The API checks every request as well. */
 function pagesFor(user) {
   // Without patients or users to manage, the dashboard is the analytics.
   const onlyTotals = !user.can_view_patients && !user.can_manage_users;
   return [
     ["/", "Dashboard", onlyTotals ? <Analytics title="Dashboard" />
-      : <Dashboard me={user} />],
-    user.can_review_risks && ["/reviews", "Reviews", <Reviews />],
-    user.can_view_patients && ["/patients", "Patients", <Patients />],
-    user.can_manage_users && ["/users", "Users", <Users me={user} />],
-    user.can_manage_users && ["/audit-log", "Audit log", <AuditLog />],
-    !onlyTotals && ["/analytics", "Analytics", <Analytics />],
-    ["/account", "My account", <Account me={user} />],
+      : <Dashboard me={user} />, "dashboard"],
+    user.can_review_risks && ["/reviews", "Reviews", <Reviews />, "reviews"],
+    user.can_view_patients && ["/patients", "Patients", <Patients />, "patients"],
+    user.can_manage_users && ["/users", "Users", <Users me={user} />, "users"],
+    user.can_manage_users && ["/audit-log", "Audit log", <AuditLog />, "audit"],
+    !onlyTotals && ["/analytics", "Analytics", <Analytics />, "analytics"],
+    ["/account", "My account", <Account me={user} />, "account"],
   ].filter(Boolean);
 }
 
@@ -86,26 +90,31 @@ export default function App() {
   }
 
   const pages = pagesFor(user);
+  const endLogin = async () => {
+    await logOut().catch(() => {});
+    navigate("/");
+    leave("You are logged out.");
+  };
   return (
     <div className="layout">
       <header className="side">
-        <div className="brand">
-          <img src="/assets/icon.svg" alt="" width="28" height="28" />
-          Healthcare AI
-        </div>
+        <Brand />
+        <QuickSearch pages={pages} canFindPatients={user.can_view_patients}
+          onLogOut={endLogin} />
         <nav aria-label="Main">
-          {pages.map(([path, name]) => (
-            <NavLink key={path} to={path} end={path === "/"}>{name}</NavLink>
+          {pages.map(([path, name, , icon]) => (
+            <NavLink key={path} to={path} end={path === "/"}>
+              <Icon name={icon} />{name}
+            </NavLink>
           ))}
         </nav>
         <div className="who">
-          <strong>{user.full_name}</strong>
-          <span>{user.role}</span>
-          <button className="quiet" onClick={async () => {
-            await logOut().catch(() => {});
-            navigate("/");
-            leave("You are logged out.");
-          }}>Log out</button>
+          <ThemeSwitch />
+          <div className="person">
+            <Avatar name={user.full_name} />
+            <div><strong>{user.full_name}</strong><span>{user.role}</span></div>
+          </div>
+          <button className="quiet" onClick={endLogin}>Log out</button>
         </div>
       </header>
       <main>

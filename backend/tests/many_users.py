@@ -61,6 +61,12 @@ def main() -> int:
         params={"page_size": 100}).json()["items"]}
     people.append((nurse, everyone, False))
 
+    # Children, for example, have no disease estimates to play with.
+    can_be_scored = {token["Authorization"]: next(
+        p for p in sorted(own) if http.get(
+            f"/patients/{p}/what-if", headers=token).status_code == 200)
+        for token, own, _ in people}
+
     times, codes, mixed = defaultdict(list), Counter(), 0
     end = time.monotonic() + SECONDS
 
@@ -68,18 +74,21 @@ def main() -> int:
         nonlocal mixed
         token, own, is_doctor = people[number % len(people)]
         pick = random.Random(number)
+        scored = can_be_scored[token["Authorization"]]
         while time.monotonic() < end:
             patient = pick.choice(sorted(own))
             path = pick.choice([
                 "/patients", f"/patients/{patient}",
                 f"/patients/{patient}/risks",
+                f"/patients/{scored}/what-if?bmi={pick.randint(18, 45)}",
                 f"/patients/{patient}/diagnoses",
                 f"/patients/{patient}/lab-results", "/follow-ups",
                 "/analytics/totals",
                 *(["/risk-reviews"] if is_doctor else [])])
             started = time.perf_counter()
             answer = http.get(path, headers=token)
-            name = path.replace(patient, "{id}")
+            name = path.split("?")[0].replace(patient, "{id}")
+            name = name.replace(scored, "{id}")
             times[name].append(time.perf_counter() - started)
             codes[answer.status_code] += 1
             if is_doctor and path in ("/patients", "/risk-reviews"):

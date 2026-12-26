@@ -32,6 +32,31 @@ test("the admin's pages", async (t) => {
   await heading(page, "Dashboard");
 });
 
+test("the theme is kept, and quick search opens pages", async (t) => {
+  const page = await visitor(t, { colorScheme: "light" });
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  await page.goto(URL_BASE);
+  assert.equal(await theme(), "light");
+  await checkPage(page);
+  await page.getByRole("button", { name: "Dark theme" }).click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+  await logIn(page, ADMIN, ADMIN_PASSWORD);
+  await heading(page, "Dashboard");
+  assert.equal(await theme(), "dark");
+  await checkPage(page);
+
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search pages" }).fill("audit");
+  await page.getByRole("option", { name: /Audit log/ }).waitFor();
+  await checkPage(page);
+  await page.keyboard.press("Enter");
+  await heading(page, "Audit log");
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("automatic");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+});
+
 test("creating, renaming and deactivating a doctor", async (t) => {
   const page = await visitor(t);
   const username = `doctor-${process.pid}`;

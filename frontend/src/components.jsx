@@ -1,7 +1,9 @@
 import { Component, useCallback, useEffect, useId, useState } from "react";
+import { Link } from "react-router";
 
 import { get } from "./api.js";
 import { number } from "./format.js";
+import Icon from "./icons.jsx";
 
 /** Load data; keeps the old data on screen while new data is loading. */
 export function useApi(path, params = {}) {
@@ -49,7 +51,9 @@ export function useAction(action) {
 }
 
 export const Loading = () => (
-  <p className="muted" role="status">Loading…</p>
+  <div className="skeleton" role="status">
+    <span className="unseen">Loading…</span><i /><i /><i />
+  </div>
 );
 
 export const ErrorBox = ({ error, retry }) => error && (
@@ -88,6 +92,43 @@ export class SafetyNet extends Component {
   }
 }
 
+export const Brand = () => (
+  <div className="brand">
+    <img src="/assets/icon.svg" alt="" width="34" height="34" />
+    Healthcare AI
+  </div>
+);
+
+/** A heartbeat line, as decoration. */
+export const Pulse = () => (
+  <svg className="pulse" viewBox="0 0 600 120" aria-hidden="true">
+    <path pathLength="100" d="M0 70h120l14-26 16 26h40l12 14 22-76 24 98 16-36h60l14-26 16 26h36l12 14 22-76 24 98 16-36h136" />
+  </svg>
+);
+
+export const Avatar = ({ name }) => (
+  <span className="avatar" aria-hidden="true">
+    {name.split(/\s+/).filter(Boolean).map((part) => part[0])
+      .filter((_, i, all) => i === 0 || i === all.length - 1).join("")}
+  </span>
+);
+
+/** One number; with "to" it leads to the page behind it. */
+export function Tile({ name, value, icon, tone = "blue", to }) {
+  const content = (
+    <>
+      <i className={`chip ${tone}`}><Icon name={icon} /></i>
+      <span>{name}</span><strong>{number(value)}</strong>
+    </>
+  );
+  return to ? <Link className="tile" to={to}>{content}</Link>
+    : <div className="tile">{content}</div>;
+}
+
+export const Empty = ({ children }) => (
+  <p className="empty"><Icon name="empty" />{children}</p>
+);
+
 const ICONS = { High: "▲", Medium: "◆", Low: "▽" };
 
 export const Level = ({ level }) => (
@@ -109,7 +150,7 @@ export function Field({ label, hint, children }) {
 
 /** columns: [title, function giving the content, optional "number"] */
 export function Table({ columns, rows, rowKey, empty = "Nothing found." }) {
-  if (!rows.length) return <p className="muted">{empty}</p>;
+  if (!rows.length) return <Empty>{empty}</Empty>;
   return (
     // Focusable, so that a wide table can be scrolled with the keyboard.
     <div className="scroll" tabIndex={0} role="group" aria-label="Table">

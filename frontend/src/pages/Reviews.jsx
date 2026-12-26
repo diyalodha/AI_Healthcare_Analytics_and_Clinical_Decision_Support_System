@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from "react-router";
 
-import { Field, Level, Loaded, Pager, Table, useApi } from "../components.jsx";
+import { Field, Level, Loaded, Pager, Table, Tile, useApi } from "../components.jsx";
 import {
   comparedWithAverage, day, number, percent, sentence,
 } from "../format.js";
@@ -37,9 +37,9 @@ export default function Reviews() {
         return (
           <>
             <div className="tiles">
-              <div className="tile"><span>Waiting</span><strong>{number(count(() => true))}</strong></div>
-              <div className="tile"><span>High</span><strong>{number(count((c) => c.level === "High"))}</strong></div>
-              <div className="tile"><span>Medium</span><strong>{number(count((c) => c.level === "Medium"))}</strong></div>
+              <Tile name="Waiting" icon="reviews" value={count(() => true)} />
+              <Tile name="High" icon="alert" tone="rose" value={count((c) => c.level === "High")} />
+              <Tile name="Medium" icon="alert" tone="amber" value={count((c) => c.level === "Medium")} />
             </div>
             <div className="filters">
               <Field label="Level">{(props) => (

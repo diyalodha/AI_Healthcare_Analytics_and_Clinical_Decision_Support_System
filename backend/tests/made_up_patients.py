@@ -113,7 +113,9 @@ def fill(connection) -> None:
                 Numeric_Result_Value=pick.randint(70, 180), Unit="mg/dL",
                 Reference_Min_Value=70, Reference_Max_Value=120)
             add("vital_signs", "Vital_Record_ID", Patient_ID=patient,
-                Recorded_DateTime=when, Heart_Rate_BPM=pick.randint(55, 110))
+                Recorded_DateTime=when, Heart_Rate_BPM=pick.randint(55, 110),
+                Blood_Pressure_Systolic=pick.randint(105, 165),
+                Blood_Pressure_Diastolic=pick.randint(60, 95))
         # Stands for the synthetic predictions that must never be shown.
         session = add(
             "prediction_sessions", "Prediction_Session_ID",

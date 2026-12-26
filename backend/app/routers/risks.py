@@ -22,6 +22,7 @@ from ..dependencies import (
 from ..schemas import (
     DiseaseKey, FollowUp, NewFollowUp, Page, PatientRisks, Review,
     ReviewList, ReviewSaved, RiskEstimate, RiskKey, UpcomingFollowUp,
+    WhatIf,
 )
 
 
@@ -159,23 +160,20 @@ def patient_risks(patient_id: PatientIdDep, db: DatabaseDep):
     }
 
 
-def low_reasons(db, patient_id: str, disease: str, group: dict,
-                estimate: dict) -> dict:
-    """Work out the reasons of a Low estimate, which are not saved.
-
-    The model repeats the estimate from the patient's record. The reasons
-    are only given if this matches the saved estimate exactly.
-    """
-    # Loaded on first use, because the libraries are large.
+def scoring_tools():
+    """The trained models, loaded on first use: the libraries are large."""
     try:
-        import pandas as pd
         from ...ml import predict_patients as scoring
-        if group["model"] != scoring.MULTI:
-            raise SystemExit("the estimate is from another model version")
         scoring.saved_models()
     except (ImportError, OSError, SystemExit) as error:
-        logger.error("Cannot explain a Low estimate: %s", error)
+        logger.error("The models cannot be used: %s", error)
         raise HTTPException(503, "The model is not available.") from None
+    return scoring
+
+
+def model_inputs(db, patient_id: str, scoring) -> tuple:
+    """What the disease models need to know about one patient."""
+    import pandas as pd
 
     patients = pd.DataFrame(
         db.fetch_all(scoring.PATIENTS_SQL.format(
@@ -187,6 +185,21 @@ def low_reasons(db, patient_id: str, disease: str, group: dict,
         columns=["id", "code"])
     patients["born"] = pd.to_datetime(patients["born"])
     patients["BMI"] = patients["BMI"].astype(float)
+    return patients, known
+
+
+def low_reasons(db, patient_id: str, disease: str, group: dict,
+                estimate: dict) -> dict:
+    """Work out the reasons of a Low estimate, which are not saved.
+
+    The model repeats the estimate from the patient's record. The reasons
+    are only given if this matches the saved estimate exactly.
+    """
+    scoring = scoring_tools()
+    if group["model"] != scoring.MULTI:
+        logger.error("The estimate is from another model version.")
+        raise HTTPException(503, "The model is not available.")
+    patients, known = model_inputs(db, patient_id, scoring)
     found = scoring.explain_one(
         patients, known, DISEASES[disease][2], group["estimated_at"].date())
     if not found or f"{found[0].risk:.1%}" != (
@@ -216,6 +229,52 @@ def disease_risk(patient_id: PatientIdDep, disease: DiseaseKey,
         estimate["reasons"] = low_reasons(
             db, patient_id, disease, group, estimate)
     return estimate
+
+
+@router.get("/patients/{patient_id}/what-if", response_model=WhatIf,
+            dependencies=CAN_VIEW)
+def what_if(
+    patient_id: PatientIdDep, db: DatabaseDep,
+    age: Annotated[int | None, Query(ge=18, le=110)] = None,
+    bmi: Annotated[float | None, Query(ge=13, le=99)] = None,
+    smoking: Literal["Never", "Former", "Current"] | None = None,
+    switched: Annotated[list[DiseaseKey], Query(
+        max_length=7,
+        description="Count these as recorded if they are not, and as not "
+                    "recorded if they are")] = [],
+):
+    """The disease estimates today, and with other inputs. Saves nothing."""
+    scoring = scoring_tools()
+    today = date.today()
+    patients, known = model_inputs(db, patient_id, scoring)
+    found = scoring.what_if(
+        patients, known, today, age, bmi, smoking,
+        {DISEASES[key][2] for key in switched})
+    if not found:
+        raise HTTPException(
+            404, "The models cannot score this patient. They need an adult "
+                 "with a BMI, a smoking status and at least one disease "
+                 "that is not recorded.")
+    inputs, results = found
+
+    def shown(prefix: str, result) -> dict:
+        risk, level = result or (None, None)
+        return {f"{prefix}_percent": risk and 100 * risk,
+                f"{prefix}_level": level}
+
+    return {
+        "recorded": {
+            "age": inputs["years"], "bmi": inputs["BMI"],
+            "smoking": inputs["Smoking"],
+            "recorded": [key for key, (_, _, name) in DISEASES.items()
+                         if inputs[name]]},
+        "estimates": [{
+            "risk": key, "name": wording,
+            "average_percent": 100 * results[name][2],
+            **shown("now", results[name][0]),
+            **shown("then", results[name][1])}
+            for key, (_, wording, name) in DISEASES.items()],
+    }
 
 
 # ------------------------------------------------------------

@@ -50,13 +50,14 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/patients/{patient_id}/vital-signs` | Vital signs | Doctor, Nurse |
 | GET | `/patients/{patient_id}/risks` | All risk estimates; Medium and High disease results and readmission include reasons | Doctor, Nurse |
 | GET | `/patients/{patient_id}/risks/{disease}` | One disease estimate with its reasons, including Low | Doctor, Nurse |
+| GET | `/patients/{patient_id}/what-if` | Disease estimates today, and with other inputs (`age`, `bmi`, `smoking`, `switched`); saves nothing | Doctor, Nurse |
 | GET | `/risk-reviews` | Results waiting for review, with counts; filter by `risk`, `level` | Doctor |
 | POST | `/risk-reviews/{result_id}` | Approve or reject a result | Doctor |
 | GET | `/follow-ups` | Upcoming follow-ups: the ones a doctor planned, or all for a nurse | Doctor, Nurse |
 | GET | `/patients/{patient_id}/follow-ups` | Planned follow-ups | Doctor, Nurse |
 | POST | `/patients/{patient_id}/follow-ups` | Plan a follow-up | Doctor |
 | GET | `/analytics/totals` | Patients by age, and Medium and High results by risk; counted again after ten minutes | Logged in |
-| GET | `/analytics/models` | Test results of each model | Logged in |
+| GET | `/analytics/models` | Test results of each model, also by estimated risk, sex and age | Logged in |
 | GET | `/departments` | Departments | Logged in |
 | GET | `/doctors` | List doctors; filter by `search`, `specialization`, `department_id` | Logged in |
 | GET | `/doctors/{doctor_id}` | Doctor details | Logged in |
@@ -95,6 +96,17 @@ Setup, once, after `backend.setup_login` and after the predictions are saved:
 ## Website
 
 If `frontend/dist` has been built, the API also serves the website at http://127.0.0.1:8000. The website keeps the login token for the current browser tab only. It hides pages a role cannot use, but the API makes the actual decision for every request.
+
+| Feature | What it does |
+|---|---|
+| Light, dark and automatic theme | Automatic follows the computer. The choice is kept in the browser |
+| Quick search (Ctrl+K) | Opens a page or patient, or changes the theme, from anywhere |
+| Body map | Shows the disease estimates on a drawing of the body |
+| What-if lab | Runs the trained models again with another age, BMI, smoking status or recorded diseases. It shows how the models react, not what a treatment would achieve |
+| Timeline | Diagnoses, admissions, prescriptions and follow-ups in one list, newest first |
+| Trends | Charts of vital signs and of the most frequent lab tests, with the normal range recorded on the results |
+| Print summary | Prints a patient's details, estimates and reasons, or saves them as a PDF |
+| Model checks in Analytics | Whether estimates come true, and how many cases each model finds by sex and age |
 
 ## Errors
 

@@ -190,6 +190,38 @@ def test_low_estimates_can_be_explained(doctor):
     assert checked
 
 
+def test_what_if_repeats_the_saved_estimates(doctor):
+    token, _ = doctor
+    checked = 0
+    for patient in {r["patient_id"] for r in waiting(token)["items"]}:
+        base = f"/api/v1/patients/{patient}"
+        saved = client.get(f"{base}/risks", headers=token).json()["diseases"]
+        if not saved:
+            continue
+        same = client.get(f"{base}/what-if", headers=token).json()
+        now = {e["risk"]: e for e in same["estimates"]
+               if e["now_percent"] is not None}
+        assert set(now) == {e["risk"] for e in saved["estimates"]}
+        assert set(now).isdisjoint(same["recorded"]["recorded"])
+        for estimate in saved["estimates"]:
+            found = now[estimate["risk"]]
+            assert abs(found["now_percent"]
+                       - estimate["risk_percent"]) < 0.06
+            assert found["now_level"] == estimate["level"]
+            # Without a change, nothing may differ.
+            assert found["then_percent"] == found["now_percent"]
+
+        # A disease that counts as recorded is no longer estimated.
+        first = saved["estimates"][0]["risk"]
+        changed = {e["risk"]: e for e in client.get(
+            f"{base}/what-if", headers=token,
+            params={"switched": [first], "age": 18}).json()["estimates"]}
+        assert changed[first]["then_percent"] is None
+        assert changed[first]["now_percent"] is not None
+        checked += 1
+    assert checked
+
+
 def test_follow_up(doctor, new_user):  # noqa: F811
     token, doctor_id = doctor
     row = waiting(token)["items"][0]

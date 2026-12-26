@@ -10,26 +10,26 @@ From the project root:
 .venv\Scripts\python.exe -m backend.tests.run_all
 ```
 
-This takes about two minutes and needs no password. It starts its own MySQL server in `.test_server/`, creates the project's tables, adds 400 made-up patients, scores them with the trained models, runs every test and removes the server again. It never connects to the project database. The made-up patients are used for testing only, never for training.
+This takes two to three minutes and needs no password. It starts its own MySQL server in `.test_server/`, creates the project's tables, adds 400 made-up patients, scores them with the trained models, runs every test and removes the server again. It never connects to the project database. The made-up patients are used for testing only, never for training.
 
 ## Results
 
 | Test | What it covers | Result |
 |---|---|---|
-| API and database | 162 tests of login, roles, patient records, risk estimates, reviews, follow-ups, audit log and models | All passed |
-| Website functions | 6 tests of dates, ages and the wording of reasons | All passed |
-| Browser | 9 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
-| Many users at once | 40 users for 12 seconds, 1,494 requests | No failures, and no doctor saw another doctor's patients |
+| API and database | 171 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, follow-ups, audit log and models | All passed |
+| Website functions | 8 tests of dates, ages, trends and the wording of reasons | All passed |
+| Browser | 11 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
+| Many users at once | 40 users for 12 seconds, 393 requests | No failures, and no doctor saw another doctor's patients |
 
 The browser tests also check every page they visit for script errors, content wider than the screen, and accessibility problems (axe-core). One of them uses a phone-sized screen in dark mode.
 
-With 40 users at once, half of the answers took less than 0.1 to 0.4 seconds, depending on the page, and 95% took less than 0.8 seconds. This was measured with 400 patients. It does not show how many users the full database can serve.
+The number of requests depends on what else the laptop is doing: runs on the same day answered between 393 and 1,494. In the slowest run, half of the what-if answers, which run the models, took less than 1.6 seconds and 95% less than 2.5 seconds. This was measured with 400 patients. It does not show how many users the full database can serve.
 
 ## Checks on the full database
 
 | Check | Result |
 |---|---|
-| API tests that only read (the others need the test server) | 140 passed, 22 skipped |
+| API tests that only read (the others need the test server) | 148 passed, 23 skipped |
 | Links between tables | 25,748,016 rows, none pointing to a missing record |
 | Comparison with the source files | See `Source_Comparison_Report.md` |
 | List of results waiting for review | 1.4 to 1.9 seconds |
@@ -56,6 +56,7 @@ With 40 users at once, half of the answers took less than 0.1 to 0.4 seconds, de
 - Searching while the first patient list was loading could leave an empty page.
 - Two tables had a column without a title, which screen readers cannot announce.
 - Wide tables could not be scrolled with the keyboard on a small screen.
+- The sliders of the what-if lab had no name for screen readers.
 
 ## Known limits
 

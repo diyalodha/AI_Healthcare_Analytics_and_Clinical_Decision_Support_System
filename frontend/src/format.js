@@ -40,6 +40,19 @@ export function age(born, today = new Date()) {
   return today.getFullYear() - year - (before ? 1 : 0);
 }
 
+/** Records with all the wanted numbers as {time, values}, oldest first. */
+export function series(items, timeKey, keys) {
+  return items
+    .filter((r) => keys.every((key) => typeof r[key] === "number"))
+    .map((r) => ({ time: r[timeKey], values: keys.map((key) => r[key]) }))
+    .sort((a, b) => a.time.localeCompare(b.time));
+}
+
+export function greeting(hour = new Date().getHours()) {
+  if (hour < 12) return "Good morning";
+  return hour < 17 ? "Good afternoon" : "Good evening";
+}
+
 /** "2.4 times the average", or below it. */
 export function comparedWithAverage(risk, average) {
   const times = risk / average;

@@ -1,5 +1,7 @@
-import { Bars, ScoreChart } from "../charts.jsx";
-import { Loaded, Table, useApi } from "../components.jsx";
+import { useState } from "react";
+
+import { Bars, GroupChart, HonestyChart, ScoreChart } from "../charts.jsx";
+import { Field, Loaded, Table, Tile, useApi } from "../components.jsx";
 import { dayAndTime, LEVELS, number, percent, sentence } from "../format.js";
 
 const TONES = { High: "strong", Medium: "soft" };
@@ -28,9 +30,10 @@ function Totals({ data }) {
   return (
     <>
       <div className="tiles">
-        <div className="tile"><span>Patients</span><strong>{number(data.patients)}</strong></div>
-        <div className="tile"><span>Medium and High results</span><strong>{number(sum("waiting") + sum("reviewed"))}</strong></div>
-        <div className="tile"><span>Reviewed by doctors</span><strong>{number(sum("reviewed"))}</strong></div>
+        <Tile name="Patients" icon="patients" value={data.patients} />
+        <Tile name="Medium and High results" icon="alert" tone="rose"
+          value={sum("waiting") + sum("reviewed")} />
+        <Tile name="Reviewed by doctors" icon="reviews" tone="teal" value={sum("reviewed")} />
       </div>
       <div className="cards">
         <div className="card">
@@ -52,6 +55,28 @@ function Totals({ data }) {
   );
 }
 
+function OneModel({ models }) {
+  const [risk, setRisk] = useState(models[0].risk);
+  const model = models.find((m) => m.risk === risk);
+  return (
+    <>
+      <div className="filters">
+        <Field label="Look closer at one model">{(props) => (
+          <select {...props} value={risk} onChange={(e) => setRisk(e.target.value)}>
+            {models.map((m) => (
+              <option key={m.risk} value={m.risk}>{sentence(m.name)}</option>
+            ))}
+          </select>
+        )}</Field>
+      </div>
+      <div className="cards">
+        <div className="card"><HonestyChart model={model} /></div>
+        <div className="card"><GroupChart model={model} /></div>
+      </div>
+    </>
+  );
+}
+
 function Models({ data }) {
   const models = [...data].sort((a, b) => b.auc - a.auc);
   return (
@@ -63,6 +88,7 @@ function Models({ data }) {
             .join(" and ")}.
       </p>
       <div className="card"><ScoreChart models={models} /></div>
+      <OneModel models={models} />
       <h3>How many people really had it, by estimated level</h3>
       <Table rows={models} rowKey={(m) => m.risk} columns={[
         ["Risk", (m) => sentence(m.name)],

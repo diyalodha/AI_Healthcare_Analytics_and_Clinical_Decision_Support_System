@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import { get, post } from "../api.js";
-import { ReasonsChart, RiskMeter } from "../charts.jsx";
+import BodyMap from "../BodyMap.jsx";
+import { ReasonsChart, RiskRing } from "../charts.jsx";
 import {
   ErrorBox, Field, Level, Loaded, useAction, useApi,
 } from "../components.jsx";
@@ -64,7 +65,8 @@ function RiskCard({ patientId, estimate, me, onChange }) {
   const status = estimate.level === "Low" ? null : estimate.review_status;
 
   return (
-    <article className="card risk" aria-label={sentence(estimate.name)}>
+    <article className={`card risk ${estimate.level.toLowerCase()}`} tabIndex={-1}
+      id={`risk-${estimate.risk}`} aria-label={sentence(estimate.name)}>
       <header>
         <h3>{sentence(estimate.name)}</h3>
         <Level level={estimate.level} />
@@ -74,15 +76,17 @@ function RiskCard({ patientId, estimate, me, onChange }) {
           </span>
         )}
       </header>
-      <p className="figure">
-        <strong>{percent(estimate.risk_percent)}</strong>
+      <div className="figure">
+        <RiskRing risk={estimate.risk_percent} average={average} level={estimate.level} />
         {average && (
-          <span>
-            {comparedWithAverage(estimate.risk_percent, average)} ({percent(average)})
-          </span>
+          <p>
+            <strong>{sentence(comparedWithAverage(estimate.risk_percent, average))}</strong>
+            <span className="muted">
+              The mark on the ring shows the average, {percent(average)}.
+            </span>
+          </p>
         )}
-      </p>
-      {average && <RiskMeter risk={estimate.risk_percent} average={average} />}
+      </div>
       {reasons ? <ReasonsChart reasons={reasons} /> : (
         <>
           <ErrorBox error={explain.error} />
@@ -152,6 +156,7 @@ export default function Risks({ patientId, me }) {
                 {group === data.diseases
                   && " Diseases already recorded are left out."}
               </p>
+              {group === data.diseases && <BodyMap estimates={group.estimates} />}
               <div className="cards">
                 {group.estimates.map((estimate) => (
                   <RiskCard key={estimate.risk} estimate={estimate} me={me}

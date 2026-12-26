@@ -228,6 +228,33 @@ class PatientRisks(BaseModel):
     readmission: RiskGroup | None
 
 
+class WhatIfInputs(BaseModel):
+    age: int
+    bmi: float
+    smoking: str
+    recorded: list[DiseaseKey]
+
+
+class WhatIfEstimate(BaseModel):
+    """now or then is empty while the disease counts as recorded."""
+
+    risk: DiseaseKey
+    name: str
+    average_percent: float
+    now_percent: float | None
+    now_level: RiskLevel | None
+    then_percent: float | None
+    then_level: RiskLevel | None
+
+
+class WhatIf(BaseModel):
+    note: str = (
+        "Shows how the model's estimates react to other inputs. It does not "
+        "show what a treatment would achieve. Nothing is saved.")
+    recorded: WhatIfInputs
+    estimates: list[WhatIfEstimate]
+
+
 class PendingReview(BaseModel):
     result_id: str
     risk: RiskKey
@@ -331,6 +358,20 @@ class LevelRate(BaseModel):
     actual_percent: float
 
 
+class RiskBand(BaseModel):
+    """A tenth of the test records, from lowest to highest estimate."""
+
+    estimated_percent: float
+    actual_percent: float
+
+
+class GroupResult(BaseModel):
+    group: str
+    records: int
+    auc: float
+    recall_percent: float
+
+
 class ModelReport(BaseModel):
     """Results on real people who were not used for training."""
 
@@ -344,6 +385,8 @@ class ModelReport(BaseModel):
     recall_percent: float
     precision_percent: float
     levels: list[LevelRate]
+    bands: list[RiskBand]
+    groups: list[GroupResult]
 
 
 # ------------------------------------------------------------

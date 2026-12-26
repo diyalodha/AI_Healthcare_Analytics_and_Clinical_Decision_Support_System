@@ -38,7 +38,7 @@ test("a doctor reviews a result and plans a follow-up", async (t) => {
   const card = page.getByRole("article", { name: new RegExp(`^${first.name}$`, "i") });
   await card.waitFor();
   await checkPage(page);
-  assert.equal(await card.locator(".figure strong").innerText(),
+  assert.equal(await card.locator(".ring strong").innerText(),
     `${first.risk_percent.toFixed(1)}%`);
 
   await card.getByRole("button", { name: "Review" }).click();
@@ -70,7 +70,7 @@ test("a doctor's patient records", async (t) => {
   const token = await getToken(username, PASSWORD);
   const { items } = await api("/risk-reviews", { token });
   await page.goto(`${URL_BASE}/patients/${items.at(-1).patient_id}`);
-  for (const tab of ["Diagnoses", "Admissions", "Prescriptions",
+  for (const tab of ["Timeline", "Diagnoses", "Admissions", "Prescriptions",
     "Lab results", "Vital signs", "Follow-ups"]) {
     await page.getByRole("button", { name: tab, exact: true }).click();
     await checkPage(page);
@@ -91,6 +91,47 @@ test("a doctor's patient records", async (t) => {
     return;
   }
   assert.fail("no Low estimate in the test data");
+});
+
+test("the body map and the what-if lab", async (t) => {
+  const page = await visitor(t);
+  const username = await newUser("Doctor");
+  await logIn(page, username, TEMPORARY);
+  await replacePassword(page);
+  await heading(page, "Dashboard");
+  const token = await getToken(username, PASSWORD);
+  const [first] = (await api("/risk-reviews?risk=stroke", { token })).items;
+  const path = `/patients/${first.patient_id}`;
+  await page.goto(URL_BASE + path);
+  await page.locator(".organ-list button", { hasText: "Stroke" }).click();
+  await page.waitForFunction(() => document.activeElement.id === "risk-stroke");
+
+  // On paper there is only the summary, in light colours.
+  await page.emulateMedia({ media: "print", colorScheme: "dark" });
+  assert.equal(await page.locator(".side").isVisible(), false);
+  assert.ok(await page.getByRole("article", { name: "Stroke" }).isVisible());
+  await checkPage(page);
+  await page.emulateMedia({ media: null, colorScheme: null });
+
+  await page.getByRole("button", { name: "What-if lab" }).click();
+  const stroke = page.locator("[data-risk=stroke]");
+  const today = `${first.risk_percent.toFixed(1)}%`;
+  await stroke.getByText(today, { exact: true }).waitFor();
+  await stroke.getByText("No change").waitFor();
+  await checkPage(page);
+
+  // The page must show what the model answers for the same inputs.
+  await page.getByRole("slider", { name: "Age" }).fill("30");
+  await page.getByRole("radio", { name: "Current" }).check();
+  await stroke.getByText(`today ${today}`).waitFor();
+  await checkPage(page);
+  const answer = await api(`${path}/what-if?age=30&smoking=Current`, { token });
+  const wanted = answer.estimates.find((e) => e.risk === "stroke");
+  assert.ok(wanted.then_percent < wanted.now_percent);
+  await stroke.getByText(`${wanted.then_percent.toFixed(1)}%`, { exact: true }).waitFor();
+
+  await page.getByRole("button", { name: "Back to the record" }).click();
+  await stroke.getByText("No change").waitFor();
 });
 
 test("logging out elsewhere ends this login too", async (t) => {

@@ -2,19 +2,14 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { Bars } from "../charts.jsx";
-import { Field, Level, Loaded, Table, useApi } from "../components.jsx";
 import {
-  comparedWithAverage, day, dayAndTime, number, percent, sentence,
+  Empty, Field, Level, Loaded, Pulse, Table, Tile, useApi,
+} from "../components.jsx";
+import {
+  comparedWithAverage, day, dayAndTime, greeting, number, percent, sentence,
 } from "../format.js";
 import { ResultsByRisk } from "./Analytics.jsx";
 import { RISKS } from "./Reviews.jsx";
-
-/** A number that leads to the page behind it. */
-const Tile = ({ name, value, to }) => (
-  <Link className="tile" to={to}>
-    <span>{name}</span><strong>{number(value)}</strong>
-  </Link>
-);
 
 function FollowUpList({ from, own }) {
   return (
@@ -47,9 +42,9 @@ function DoctorDashboard() {
         return (
           <>
             <div className="tiles">
-              <Tile name="Waiting for your review" value={data.total} to="/reviews" />
-              <Tile name="Of these, High" value={inLevel("High")} to="/reviews?level=High" />
-              {patients.data && <Tile name="Your patients" value={patients.data.total} to="/patients" />}
+              <Tile name="Waiting for your review" icon="reviews" value={data.total} to="/reviews" />
+              <Tile name="Of these, High" icon="alert" tone="rose" value={inLevel("High")} to="/reviews?level=High" />
+              {patients.data && <Tile name="Your patients" icon="patients" tone="teal" value={patients.data.total} to="/patients" />}
             </div>
             <div className="cards">
               <section className="card">
@@ -65,7 +60,7 @@ function DoctorDashboard() {
                       </span>
                     </li>
                   ))}</ul>
-                ) : <p className="muted">Nothing is waiting for a review.</p>}
+                ) : <Empty>Nothing is waiting for a review.</Empty>}
                 <Link to="/reviews">All results waiting for review</Link>
               </section>
               {data.counts.length > 0 && (
@@ -106,9 +101,9 @@ function NurseDashboard() {
       <Loaded from={totals}>{(data) => (
         <>
           <div className="tiles">
-            <Tile name="Patients" value={data.patients} to="/patients" />
+            <Tile name="Patients" icon="patients" tone="teal" value={data.patients} to="/patients" />
             {followUps.data && (
-              <div className="tile"><span>Upcoming follow-ups</span><strong>{number(followUps.data.total)}</strong></div>
+              <Tile name="Upcoming follow-ups" icon="calendar" value={followUps.data.total} />
             )}
           </div>
           <section className="card">
@@ -130,9 +125,9 @@ function AdminDashboard() {
       <Loaded from={summary}>{(data) => (
         <>
           <div className="tiles">
-            <Tile name="Active users" value={data.active} to="/users" />
-            <Tile name="Waiting for first login" value={data.waiting_for_first_login} to="/users" />
-            <Tile name="Locked for now" value={data.locked} to="/users" />
+            <Tile name="Active users" icon="users" tone="teal" value={data.active} to="/users" />
+            <Tile name="Waiting for first login" icon="key" value={data.waiting_for_first_login} to="/users" />
+            <Tile name="Locked for now" icon="lock" tone="amber" value={data.locked} to="/users" />
           </div>
           <div className="cards">
             <section className="card">
@@ -172,8 +167,12 @@ function AdminDashboard() {
 export default function Dashboard({ me }) {
   return (
     <>
-      <h1>Dashboard</h1>
-      <p className="muted">Welcome, {me.full_name}.</p>
+      <div className="hero">
+        <h1>Dashboard</h1>
+        <p>{greeting()}, {me.full_name}</p>
+        <span>{day(new Date().toISOString())}</span>
+        <Pulse />
+      </div>
       {me.can_review_risks ? <DoctorDashboard />
         : me.can_view_patients ? <NurseDashboard /> : <AdminDashboard />}
     </>

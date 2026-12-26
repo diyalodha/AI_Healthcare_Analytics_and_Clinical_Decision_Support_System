@@ -23,7 +23,7 @@ PATIENT = "11111111-1111-4111-8111-111111111111"
 SETTINGS = Settings(_env_file=None, auth_secret="x" * 40)
 PATIENT_PATHS = [f"/api/v1/patients/{PATIENT}{suffix}" for suffix in (
     "", "/admissions", "/diagnoses", "/prescriptions", "/lab-results",
-    "/vital-signs", "/risks", "/risks/stroke", "/follow-ups",
+    "/vital-signs", "/risks", "/risks/stroke", "/what-if", "/follow-ups",
 )]
 
 

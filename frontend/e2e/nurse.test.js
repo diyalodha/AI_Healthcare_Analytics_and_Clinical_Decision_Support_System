@@ -20,7 +20,7 @@ test("a nurse on a phone, in dark mode, can only look", async (t) => {
   await checkPage(page);
 
   await page.getByLabel("Find a patient").fill("an");
-  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   await heading(page, "Patients");
   await page.locator("tbody a").first().waitFor();
   await checkPage(page);
@@ -37,6 +37,15 @@ test("a nurse on a phone, in dark mode, can only look", async (t) => {
     await checkPage(page);
     break;
   }
+  const { first_name: name } = items[0];
+  await page.getByRole("button", { name: /Quick search/ }).click();
+  await page.getByRole("combobox").fill(name);
+  await page.getByRole("option", { name: new RegExp(name) }).first().click();
+  await page.getByRole("heading", { name: new RegExp(name), level: 1 }).waitFor();
+  await page.getByRole("button", { name: "Vital signs" }).click();
+  await page.locator(".trend").first().waitFor();
+  await checkPage(page);
+
   await page.getByRole("link", { name: "Analytics" }).click();
   await heading(page, "Analytics");
   await checkPage(page);
@@ -55,7 +64,7 @@ test("searching while the first list is still loading", async (t) => {
     await page.goto(`${URL_BASE}/patients`, { waitUntil: "commit" });
     await page.getByLabel("First or last name").fill("an");
     await page.waitForTimeout(wait);
-    await page.getByRole("button", { name: "Search" }).click();
+    await page.getByRole("button", { name: "Search", exact: true }).click();
     await page.locator("tbody a").first().waitFor();
   }
 });

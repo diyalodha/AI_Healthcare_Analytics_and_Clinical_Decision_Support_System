@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import { logIn } from "../api.js";
-import { ErrorBox, Field, useAction } from "../components.jsx";
+import { Brand, ErrorBox, Field, Pulse, useAction } from "../components.jsx";
+import { ThemeSwitch } from "../theme.jsx";
 
 export default function Login({ message, onLogin }) {
   const [username, setUsername] = useState("");
@@ -11,30 +12,40 @@ export default function Login({ message, onLogin }) {
     onLogin();
   });
   return (
-    <div className="center">
-      <form className="card narrow" onSubmit={(event) => {
-        event.preventDefault();
-        run();
-      }}>
-        <div className="brand">
-          <img src="/assets/icon.svg" alt="" width="36" height="36" />
-          Healthcare AI
+    <main className="login">
+      <section className="login-art">
+        <Brand />
+        <div>
+          <p className="slogan">See the risk. See the reason. Decide together.</p>
+          <p>
+            Estimates for seven diseases and hospital readmission, each with
+            the reasons behind it. The doctor always decides.
+          </p>
         </div>
-        <h1>Log in</h1>
-        {message && <p className="note" role="status">{message}</p>}
-        <Field label="Username">{(props) => (
-          <input {...props} value={username} autoComplete="username" required
-            autoFocus onChange={(e) => setUsername(e.target.value)} />
-        )}</Field>
-        <Field label="Password">{(props) => (
-          <input {...props} type="password" value={password} required
-            autoComplete="current-password"
-            onChange={(e) => setPassword(e.target.value)} />
-        )}</Field>
-        <ErrorBox error={error} />
-        <button disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
-        <small>Academic project with synthetic patients. Not for clinical use.</small>
-      </form>
-    </div>
+        <Pulse />
+      </section>
+      <section className="login-form">
+        <ThemeSwitch />
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          run();
+        }}>
+          <h1>Log in</h1>
+          {message && <p className="note" role="status">{message}</p>}
+          <Field label="Username">{(props) => (
+            <input {...props} value={username} autoComplete="username" required
+              autoFocus onChange={(e) => setUsername(e.target.value)} />
+          )}</Field>
+          <Field label="Password">{(props) => (
+            <input {...props} type="password" value={password} required
+              autoComplete="current-password"
+              onChange={(e) => setPassword(e.target.value)} />
+          )}</Field>
+          <ErrorBox error={error} />
+          <button disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
+          <small>Academic project with synthetic patients. Not for clinical use.</small>
+        </form>
+      </section>
+    </main>
   );
 }

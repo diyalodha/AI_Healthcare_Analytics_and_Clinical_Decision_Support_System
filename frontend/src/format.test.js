@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  age, averageIn, comparedWithAverage, day, reasonList,
+  age, averageIn, comparedWithAverage, day, greeting, reasonList, series,
 } from "./format.js";
 
 const explanation = "Estimated risk of COPD: 31.2%. The average in the "
@@ -47,4 +47,21 @@ test("comparison with the average", () => {
   assert.equal(comparedWithAverage(53.6, 4.2), "12.8 times the average");
   assert.equal(comparedWithAverage(4.2, 4.2), "about average");
   assert.equal(comparedWithAverage(1, 4.2), "below average");
+});
+
+test("a trend leaves out records without a number, oldest first", () => {
+  const items = [
+    { at: "2026-03-01T08:00:00", a: 120, b: 80 },
+    { at: "2026-02-01T08:00:00", a: null, b: 70 },
+    { at: "2026-01-01T08:00:00", a: 0, b: 60 },
+  ];
+  assert.deepEqual(series(items, "at", ["a", "b"]), [
+    { time: "2026-01-01T08:00:00", values: [0, 60] },
+    { time: "2026-03-01T08:00:00", values: [120, 80] },
+  ]);
+});
+
+test("greeting by the time of day", () => {
+  assert.deepEqual([0, 11, 12, 16, 17, 23].map(greeting).map((g) => g.slice(5)),
+    ["morning", "morning", "afternoon", "afternoon", "evening", "evening"]);
 });

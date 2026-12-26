@@ -121,14 +121,89 @@ export function ScoreChart({ models }) {
   );
 }
 
-/** One estimate against the average, on a 0 to 100% scale. */
-export function RiskMeter({ risk, average }) {
+/** One estimate as a ring from 0 to 100%, with a mark at the average. */
+export function RiskRing({ risk, average, level }) {
   return (
-    <div className="meter" role="img"
-      aria-label={`${percent(risk)}, average ${percent(average)}`}>
-      <i style={{ width: `${Math.min(risk, 100)}%` }} />
-      <b style={{ left: `${Math.min(average, 100)}%` }}
-        title={`Average ${percent(average)}`} />
+    <div className="ring">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="50" pathLength="100" />
+        <circle cx="60" cy="60" r="50" pathLength="100"
+          className={`value ${level.toLowerCase()}`}
+          strokeDasharray={`${Math.min(risk, 100)} 100`} />
+        {average && (
+          <line x1="60" y1="2" x2="60" y2="18"
+            transform={`rotate(${3.6 * average} 60 60)`} />
+        )}
+      </svg>
+      <strong>{percent(risk)}</strong>
     </div>
+  );
+}
+
+/** Do the estimates come true? Ten equal groups of test records. */
+export function HonestyChart({ model }) {
+  const largest = Math.max(...model.bands.flatMap(
+    (b) => [b.estimated_percent, b.actual_percent]));
+  const at = (value) => 100 * value / largest;
+  return (
+    <figure className="chart">
+      <figcaption>
+        <strong>Does it happen as often as estimated?</strong>
+        <span className="legend">
+          <span><i className="swatch strong" /> Estimated</span>
+          <span><i className="swatch soft" /> Really had it</span>
+        </span>
+      </figcaption>
+      <ul className="pairs">
+        {model.bands.map((b, i) => {
+          const text = `Group ${i + 1}: estimated ${percent(b.estimated_percent)}, `
+            + `really ${percent(b.actual_percent)}`;
+          return (
+            <li key={b.estimated_percent} title={text} aria-label={text}>
+              <span className="plot" aria-hidden="true">
+                <i className="bar strong" style={{ height: `${at(b.estimated_percent)}%` }} />
+                <i className="bar soft" style={{ height: `${at(b.actual_percent)}%` }} />
+              </span>
+              <span className="value" aria-hidden="true">{percent(b.actual_percent, 0)}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <small>
+        Test records in ten equal groups, from the lowest estimates on the
+        left to the highest on the right. Bars of the same height mean that
+        the estimates can be taken at face value.
+      </small>
+    </figure>
+  );
+}
+
+/** How many real cases the model finds in each group of people. */
+export function GroupChart({ model }) {
+  const lowest = model.groups.reduce(
+    (a, b) => (b.recall_percent < a.recall_percent ? b : a));
+  return (
+    <figure className="chart">
+      <figcaption><strong>Does it work equally well for everyone?</strong></figcaption>
+      <ul className="bars">
+        {model.groups.map((g) => {
+          const text = `${g.group}: finds ${percent(g.recall_percent, 0)} of cases, `
+            + `AUC ${g.auc.toFixed(3)}, ${number(g.records)} records`;
+          return (
+            <li key={g.group} title={text} aria-label={text}>
+              <span className="label">{g.group}</span>
+              <span className="plot" aria-hidden="true">
+                <i className="bar main" style={{ width: `${0.8 * g.recall_percent}%` }} />
+                <span className="value">{percent(g.recall_percent, 0)}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <small>
+        Share of real cases that the model finds, by sex and age. It misses
+        most among: {lowest.group}, where it finds {percent(lowest.recall_percent, 0)}.
+      </small>
+    </figure>
   );
 }
