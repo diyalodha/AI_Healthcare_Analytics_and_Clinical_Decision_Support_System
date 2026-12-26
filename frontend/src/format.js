@@ -57,6 +57,28 @@ export function sumBy(rows, key) {
   return [...sums].sort((a, b) => b[1] - a[1]);
 }
 
+/** Rows in order of a value; rows without one always come last. */
+export function sortRows(rows, value, down) {
+  const missing = (v) => v === null || v === undefined || v === "";
+  return [...rows].sort((a, b) => {
+    const [x, y] = [value(a), value(b)];
+    if (missing(x) || missing(y)) return missing(x) - missing(y);
+    const order = typeof x === "number" ? x - y
+      : String(x).localeCompare(String(y));
+    return down ? -order : order;
+  });
+}
+
+/** Where a lab result lies: "Below" or "Above" its normal range, or "". */
+export function outsideRange({
+  numeric_result_value: value, reference_min_value: low,
+  reference_max_value: high,
+}) {
+  if (typeof value !== "number") return "";
+  if (typeof low === "number" && value < low) return "Below";
+  return typeof high === "number" && value > high ? "Above" : "";
+}
+
 /** Change in percent, or undefined if there is nothing to compare with. */
 export const changeIn = (now, before) =>
   before ? 100 * (now - before) / before : undefined;

@@ -1,5 +1,6 @@
 """Values shared by the API routes."""
 
+from datetime import date, timedelta
 from typing import Annotated
 from uuid import UUID
 
@@ -23,6 +24,39 @@ class PageParams:
 
 
 PageDep = Annotated[PageParams, Depends()]
+
+
+class DateRange:
+    """Only records from the first to the last day, both included."""
+
+    def __init__(
+        self,
+        first: Annotated[date | None, Query(alias="from")] = None,
+        last: Annotated[date | None, Query(alias="to")] = None,
+    ):
+        self._first = first
+        self._last = last
+
+    def where(self, column: str) -> tuple[str, list]:
+        """SQL that starts with AND, or nothing, and its parameters."""
+        sql, params = "", []
+        if self._first:
+            sql += f" AND {column} >= %s"
+            params.append(self._first)
+        if self._last and self._last < date.max:
+            sql += f" AND {column} < %s"
+            params.append(self._last + timedelta(days=1))
+        return sql, params
+
+
+DateRangeDep = Annotated[DateRange, Depends()]
+
+
+def order_by(sort: str, columns: dict[str, str], last: str) -> str:
+    """"-name" sorts by the column for "name", highest first."""
+    direction = "DESC" if sort.startswith("-") else "ASC"
+    return ", ".join(f"{column} {direction}" for column in
+                     columns[sort.removeprefix("-")].split(", ")) + f", {last}"
 
 
 def not_deleted(alias: str) -> str:

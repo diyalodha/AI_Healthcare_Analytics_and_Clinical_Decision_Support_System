@@ -5,6 +5,7 @@ import { patch } from "../api.js";
 import {
   ErrorBox, Field, Loaded, Pager, Table, useAction, useApi,
 } from "../components.jsx";
+import { toast } from "../feedback.jsx";
 import { number } from "../format.js";
 
 const AVAILABILITY = ["Available", "Busy", "On Leave", "Emergency Duty"];
@@ -53,10 +54,10 @@ export default function Doctors() {
   const filters = {
     search: query.get("search") ?? "",
     department_id: query.get("department_id") ?? "",
+    sort: query.get("sort") ?? "name",
   };
   const [text, setText] = useState(filters.search);
   const [editing, setEditing] = useState(null);
-  const [message, setMessage] = useState("");
   const departments = useApi("/departments");
   const doctors = useApi("/doctors", { ...filters, page: query.get("page") ?? 1 });
   const change = (values) => setQuery(Object.fromEntries(
@@ -89,12 +90,11 @@ export default function Doctors() {
             )}</Field>
             <button>Search</button>
           </form>
-          {message && <p className="note" role="status">{message}</p>}
           {editing && (
             <EditDoctor key={editing.doctor_id} doctor={editing} departments={list}
               onCancel={() => setEditing(null)} onDone={(done) => {
                 setEditing(null);
-                setMessage(done);
+                toast(done);
                 doctors.reload();
                 departments.reload();
               }} />
@@ -104,15 +104,15 @@ export default function Doctors() {
       <Loaded from={doctors}>{(data) => (
         <>
           <Table rows={data.items} rowKey={(d) => d.doctor_id}
-            empty="No doctors found." columns={[
-              ["Name", (d) => `${d.last_name}, ${d.first_name}`],
-              ["Specialization", (d) => d.specialization],
-              ["Department", (d) => d.department_name],
+            empty="No doctors found." sort={filters.sort}
+            onSort={(sort) => change({ sort })} columns={[
+              ["Name", (d) => `${d.last_name}, ${d.first_name}`, , "name"],
+              ["Specialization", (d) => d.specialization, , "specialization"],
+              ["Department", (d) => d.department_name, , "department"],
               ["Availability", (d) => d.availability_status],
               ["Status", (d) => d.status],
               ["Change", (d) => (
                 <button className="quiet" onClick={() => {
-                  setMessage("");
                   setEditing(d);
                   window.scrollTo({ top: 0 });
                 }} aria-label={`Edit ${d.first_name} ${d.last_name}`}>Edit</button>

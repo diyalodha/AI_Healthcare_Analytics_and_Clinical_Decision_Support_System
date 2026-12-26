@@ -65,6 +65,30 @@ test("alerts, the smaller menu and finding a medicine", async (t) => {
   await checkPage(page);
 });
 
+test("the login cookie, a second tab, and sorting", async (t) => {
+  const page = await visitor(t);
+  await logIn(page, ADMIN, ADMIN_PASSWORD);
+  await dashboard(page);
+  const [cookie] = await page.context().cookies(`${URL_BASE}/api/`);
+  assert.equal(cookie.httpOnly, true);
+  assert.equal(cookie.sameSite, "Strict");
+  assert.equal(await page.evaluate(() =>
+    document.cookie + JSON.stringify(sessionStorage)), "{}");
+
+  // A second tab is logged in as well.
+  const tab = await page.context().newPage();
+  await tab.goto(`${URL_BASE}/doctors`);
+  await heading(tab, "Doctors");
+  await tab.getByRole("button", { name: /^Department/ }).click();
+  const sorted = () => tab.locator("th[aria-sort=descending]").waitFor();
+  await tab.locator("th[aria-sort=ascending]", { hasText: "Department" }).waitFor();
+  await tab.getByRole("button", { name: /^Department/ }).click();
+  await sorted();
+  await checkPage(tab);
+  await tab.reload();
+  await sorted();
+});
+
 test("moving a doctor, and the hospital analytics", async (t) => {
   const page = await visitor(t);
   await logIn(page, ADMIN, ADMIN_PASSWORD);
@@ -137,6 +161,14 @@ test("creating, renaming and deactivating a doctor", async (t) => {
 
   await page.getByRole("button", { name: `Edit ${username}` }).click();
   await page.getByRole("button", { name: "Deactivate" }).click();
+  const question = page.getByRole("dialog", { name: "Deactivate this account?" });
+  await question.waitFor();
+  await checkPage(page);
+  await page.keyboard.press("Escape");
+  await question.waitFor({ state: "hidden" });
+  assert.equal(await page.getByText("is now inactive").count(), 0);
+  await page.getByRole("button", { name: "Deactivate" }).click();
+  await question.getByRole("button", { name: "Deactivate" }).click();
   await page.getByText(`${username} is now inactive`).waitFor();
 
   const other = await visitor(t);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 
 import { Avatar, Brand, Empty, useApi } from "./components.jsx";
+import { Feedback } from "./feedback.jsx";
 import { number } from "./format.js";
 import Icon from "./icons.jsx";
 import QuickSearch from "./QuickSearch.jsx";
@@ -53,6 +54,25 @@ function Alerts({ alerts }) {
         ))}
       </ul>
     </PopUp>
+  );
+}
+
+/** The way back from this page. */
+function Breadcrumbs({ pages, pathname }) {
+  const page = pages.find(([path]) => path !== "/"
+    && (pathname === path || pathname.startsWith(`${path}/`)));
+  if (!page) return null;
+  const [path, name] = page;
+  const inside = pathname !== path;
+  return (
+    <nav aria-label="Breadcrumb" className="crumbs">
+      <ol>
+        <li><Link to="/">Home</Link></li>
+        <li>{inside ? <Link to={path}>{name}</Link>
+          : <span aria-current="page">{name}</span>}</li>
+        {inside && <li><span aria-current="page">Record</span></li>}
+      </ol>
+    </nav>
   );
 }
 
@@ -141,7 +161,11 @@ export default function Shell({ user, pages, onLogOut, children }) {
           <span className="name">{small ? "Larger menu" : "Smaller menu"}</span>
         </button>
       </div>
-      <main>{children}</main>
+      <main>
+        <Breadcrumbs pages={pages} pathname={pathname} />
+        {children}
+      </main>
+      <Feedback />
     </div>
   );
 }

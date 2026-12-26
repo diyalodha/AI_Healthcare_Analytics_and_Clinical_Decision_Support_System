@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {
   age, averageIn, axisTop, changeIn, comparedWithAverage, day, greeting,
-  reasonList, series, sumBy,
+  reasonList, series, outsideRange, sortRows, sumBy,
 } from "./format.js";
 
 const explanation = "Estimated risk of COPD: 31.2%. The average in the "
@@ -83,4 +83,20 @@ test("change against the time before", () => {
 test("the top of an axis is round and not below the largest value", () => {
   assert.deepEqual([0, 3, 90, 100, 101, 778].map(axisTop),
     [1, 4, 100, 100, 200, 800]);
+});
+
+test("sorting keeps empty values last in both directions", () => {
+  const rows = [{ v: 2 }, { v: null }, { v: 10 }, { v: 1 }];
+  const values = (down) => sortRows(rows, (r) => r.v, down).map((r) => r.v);
+  assert.deepEqual(values(false), [1, 2, 10, null]);
+  assert.deepEqual(values(true), [10, 2, 1, null]);
+});
+
+test("a lab result on the edge of its range is normal", () => {
+  const where = (value, low = 70, high = 120) => outsideRange({
+    numeric_result_value: value, reference_min_value: low,
+    reference_max_value: high });
+  assert.deepEqual([69.9, 70, 120, 120.1, null].map((v) => where(v)),
+    ["Below", "", "", "Above", ""]);
+  assert.equal(where(500, null, null), "");
 });

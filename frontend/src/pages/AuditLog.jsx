@@ -1,6 +1,8 @@
 import { useState } from "react";
 
-import { Field, Loaded, Pager, Table, useApi } from "../components.jsx";
+import {
+  DateRange, Field, Loaded, Pager, Table, useApi,
+} from "../components.jsx";
 import { dayAndTime } from "../format.js";
 
 const ACTIONS = {
@@ -11,7 +13,7 @@ const ACTIONS = {
 export default function AuditLog() {
   const [text, setText] = useState("");
   const [filters, setFilters] = useState(
-    { username: "", action_type: "", page: 1 });
+    { username: "", action_type: "", from: "", to: "", page: 1 });
   const entries = useApi("/audit-log", { ...filters, page_size: 50 });
   return (
     <>
@@ -38,6 +40,8 @@ export default function AuditLog() {
             ))}
           </select>
         )}</Field>
+        <DateRange value={{ from: filters.from, to: filters.to }}
+          onChange={(days) => setFilters({ ...filters, ...days, page: 1 })} />
         <button>Search</button>
       </form>
       <Loaded from={entries}>{(data) => (

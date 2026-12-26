@@ -53,7 +53,7 @@ test("a nurse on a phone, in dark mode, can only look", async (t) => {
   await page.getByRole("button", { name: /^Account:/ }).click();
   await page.getByRole("button", { name: "Log out" }).click();
   await page.getByText("You are logged out.").waitFor();
-  assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+  assert.deepEqual(await page.context().cookies(), []);
 });
 
 test("searching while the first list is still loading", async (t) => {

@@ -31,6 +31,11 @@ export function useBrowser() {
 export async function visitor(test, options = {}) {
   const context = await browser.newContext(
     { viewport: { width: 1280, height: 900 }, ...options });
+  // Light is the default; "automatic" follows the colours asked for here.
+  if (options.colorScheme === "dark") {
+    await context.addInitScript(() =>
+      localStorage.setItem("healthcare-theme", "auto"));
+  }
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const problems = [];

@@ -3,7 +3,7 @@ import {
   Navigate, Route, Routes, useLocation, useNavigate,
 } from "react-router";
 
-import { get, hasToken, logOut, setToken, whenExpired } from "./api.js";
+import { logOut, whenExpired, whoAmI } from "./api.js";
 import { ErrorBox, Loading, SafetyNet } from "./components.jsx";
 import Account from "./pages/Account.jsx";
 import Analytics from "./pages/Analytics.jsx";
@@ -48,12 +48,11 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState("");
-  const [loggedIn, setLoggedIn] = useState(hasToken());
+  const [loggedIn, setLoggedIn] = useState(true);     // until the API says no
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
   const leave = useCallback((text) => {
-    setToken(null);
     setUser(null);
     setLoggedIn(false);
     setMessage(text);
@@ -62,9 +61,11 @@ export default function App() {
   const loadUser = useCallback(async () => {
     setError(null);
     try {
-      setUser(await get("/auth/me"));
+      const found = await whoAmI();
+      setUser(found);
+      if (!found) setLoggedIn(false);
     } catch (problem) {
-      if (problem.status !== 401) setError(problem);
+      setError(problem);
     }
   }, []);
 

@@ -86,8 +86,9 @@ const labCharts = (items) => [...Map.groupBy(
   };
 }).sort((a, b) => b.points.length - a.points.length).slice(0, 6);
 
-export default function Trends({ patientId, tab }) {
-  const records = useApi(`/patients/${patientId}/${tab}`, { page_size: 100 });
+export default function Trends({ patientId, tab, days }) {
+  const records = useApi(`/patients/${patientId}/${tab}`,
+    { ...days, page_size: 100 });
   return (
     <Loaded from={records}>{(data) => {
       const charts = (tab === "vital-signs" ? vitalCharts : labCharts)(data.items)

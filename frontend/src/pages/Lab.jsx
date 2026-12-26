@@ -23,11 +23,11 @@ export default function Lab() {
           </section>
           <h2>Normal ranges</h2>
           <Table rows={data} rowKey={(t) => t.lab_test_id} columns={[
-            ["Test", (t) => t.name],
+            ["Test", (t) => t.name, , (t) => t.name],
             ["Category", (t) => t.category],
             ["Sample", (t) => t.sample_type],
             ["Normal range", (t) => t.reference_range && `${t.reference_range} ${t.unit ?? ""}`],
-            ["Results", (t) => number(t.results), "number"],
+            ["Results", (t) => number(t.results), "number", (t) => t.results],
           ]} />
         </>
       )}</Loaded>

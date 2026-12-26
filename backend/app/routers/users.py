@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from mysql.connector import errorcode
 
 from ..auth import AuditDep, UserManagerDep
-from ..dependencies import DatabaseDep, PageDep, not_deleted
+from ..dependencies import DatabaseDep, DateRangeDep, PageDep, not_deleted
 from ..schemas import (
     AuditEntry, NewUser, Page, PasswordReset, User, UserNames, UserStatus,
     UserSummary,
@@ -200,6 +200,7 @@ def reset_password(user_id: UUID, body: PasswordReset,
 @router.get("/audit-log", response_model=Page[AuditEntry])
 def list_audit_log(
     manager: UserManagerDep, db: DatabaseDep, paging: PageDep,
+    dates: DateRangeDep,
     username: Annotated[str | None, Query(max_length=100)] = None,
     record_id: UUID | None = None,
     action_type: Literal[
@@ -215,6 +216,8 @@ def list_audit_log(
         if value:
             conditions.append(f"a.{column} = %s")
             params.append(value)
+    in_range, days = dates.where("a.Action_Timestamp")
+    params += days
     return db.fetch_page(
         """
         a.Audit_ID AS audit_id, a.Action_Timestamp AS action_timestamp,
@@ -224,7 +227,7 @@ def list_audit_log(
         a.Record_ID AS record_id, a.API_Endpoint AS api_endpoint,
         a.IP_Address AS ip_address, a.Action_Status AS action_status
         """,
-        f"audit_log a WHERE {' AND '.join(conditions)}",
+        f"audit_log a WHERE {' AND '.join(conditions)}{in_range}",
         "a.Action_Timestamp DESC, a.Audit_ID",
         tuple(params), paging.page, paging.page_size,
     )

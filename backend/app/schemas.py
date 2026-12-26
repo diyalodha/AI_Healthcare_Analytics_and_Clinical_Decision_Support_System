@@ -530,7 +530,7 @@ RoleName = Literal["Admin", "Doctor", "Nurse", "Data Analyst"]
 
 
 class Token(BaseModel):
-    access_token: str
+    access_token: str | None
     token_type: str
     expires_in_minutes: int
     must_change_password: bool

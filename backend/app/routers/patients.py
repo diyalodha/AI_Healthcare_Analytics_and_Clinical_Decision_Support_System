@@ -8,8 +8,8 @@ from fastapi import APIRouter, HTTPException, Query
 from ..auth import AuditDep, PatientViewerDep
 from ..database import Database
 from ..dependencies import (
-    DatabaseDep, PageDep, PageParams, PatientIdDep, not_deleted, own_patients,
-    starts_with,
+    DatabaseDep, DateRange, DateRangeDep, PageDep, PageParams, PatientIdDep,
+    not_deleted, order_by, own_patients, starts_with,
 )
 from ..schemas import (
     Admission, Diagnosis, LabResult, Page, PatientDetail, PatientSummary,
@@ -50,15 +50,17 @@ PATIENT_HINT = (
 
 
 def patient_page(
-    db: Database, patient_id: str, paging: PageParams,
+    db: Database, patient_id: str, paging: PageParams, dates: DateRange,
     columns: str, table: str, joins: str, date_column: str, key: str,
 ) -> dict:
     """Return one patient's records from a table, newest first."""
+    in_range, params = dates.where(f"r.{date_column}")
     return db.fetch_page(
         columns,
-        f"{table} r {joins} WHERE r.Patient_ID = %s AND {not_deleted('r')}",
+        f"{table} r {joins} WHERE r.Patient_ID = %s "
+        f"AND {not_deleted('r')}{in_range}",
         f"r.{date_column} DESC, r.{key}",
-        (patient_id,), paging.page, paging.page_size, PATIENT_HINT,
+        (patient_id, *params), paging.page, paging.page_size, PATIENT_HINT,
     )
 
 
@@ -78,6 +80,7 @@ def list_patients(
         Literal["Low", "Medium", "High", "Critical"] | None
     ) = None,
     status: Literal["Active", "Inactive", "Deceased"] | None = None,
+    sort: Literal["name", "-name", "born", "-born", "city", "-city"] = "name",
 ):
     """Nurses see all patients; doctors see their own."""
     source, params = "patients p", []
@@ -103,7 +106,9 @@ def list_patients(
     return db.fetch_page(
         SUMMARY_COLUMNS,
         f"{source} WHERE {' AND '.join(conditions)}",
-        "p.Last_Name, p.First_Name, p.Patient_ID",
+        order_by(sort, {"name": "p.Last_Name, p.First_Name",
+                        "born": "p.Date_of_Birth", "city": "p.City"},
+                 "p.Patient_ID"),
         tuple(params), paging.page, paging.page_size,
     )
 
@@ -121,9 +126,9 @@ def get_patient(patient_id: PatientIdDep, db: DatabaseDep):
 
 @router.get("/{patient_id}/admissions", response_model=Page[Admission])
 def list_admissions(patient_id: PatientIdDep, db: DatabaseDep,
-                    paging: PageDep):
+                    paging: PageDep, dates: DateRangeDep):
     return patient_page(
-        db, patient_id, paging,
+        db, patient_id, paging, dates,
         f"""
         r.Admission_ID AS admission_id,
         r.Admission_Number AS admission_number,
@@ -148,9 +153,9 @@ def list_admissions(patient_id: PatientIdDep, db: DatabaseDep,
 
 @router.get("/{patient_id}/diagnoses", response_model=Page[Diagnosis])
 def list_diagnoses(patient_id: PatientIdDep, db: DatabaseDep,
-                   paging: PageDep):
+                   paging: PageDep, dates: DateRangeDep):
     return patient_page(
-        db, patient_id, paging,
+        db, patient_id, paging, dates,
         f"""
         r.Diagnosis_ID AS diagnosis_id,
         r.Diagnosis_Number AS diagnosis_number,
@@ -172,13 +177,13 @@ def list_diagnoses(patient_id: PatientIdDep, db: DatabaseDep,
 
 @router.get("/{patient_id}/prescriptions", response_model=Page[Prescription])
 def list_prescriptions(patient_id: PatientIdDep, db: DatabaseDep,
-                       paging: PageDep):
+                       paging: PageDep, dates: DateRangeDep):
     """Prescriptions with their medicines.
 
     Medicines and dosages are random synthetic data, not clinical advice.
     """
     result = patient_page(
-        db, patient_id, paging,
+        db, patient_id, paging, dates,
         f"""
         r.Prescription_ID AS prescription_id,
         r.Prescription_Number AS prescription_number,
@@ -226,9 +231,9 @@ def list_prescriptions(patient_id: PatientIdDep, db: DatabaseDep,
 
 @router.get("/{patient_id}/lab-results", response_model=Page[LabResult])
 def list_lab_results(patient_id: PatientIdDep, db: DatabaseDep,
-                     paging: PageDep):
+                     paging: PageDep, dates: DateRangeDep):
     return patient_page(
-        db, patient_id, paging,
+        db, patient_id, paging, dates,
         """
         r.Lab_Result_ID AS lab_result_id, r.Test_Date AS test_date,
         r.Result_Date AS result_date, test.Test_Name AS test_name,
@@ -247,9 +252,9 @@ def list_lab_results(patient_id: PatientIdDep, db: DatabaseDep,
 
 @router.get("/{patient_id}/vital-signs", response_model=Page[VitalSigns])
 def list_vital_signs(patient_id: PatientIdDep, db: DatabaseDep,
-                     paging: PageDep):
+                     paging: PageDep, dates: DateRangeDep):
     return patient_page(
-        db, patient_id, paging,
+        db, patient_id, paging, dates,
         """
         r.Vital_Record_ID AS vital_record_id,
         r.Recorded_DateTime AS recorded_datetime,

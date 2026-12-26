@@ -56,7 +56,7 @@ test("a doctor reviews a result and plans a follow-up", async (t) => {
   await card.getByLabel("Date").fill("2099-01-15");
   await card.getByLabel("Purpose").fill("Measure again");
   await card.getByRole("button", { name: "Save follow-up" }).click();
-  await card.getByText("The follow-up was planned.").waitFor();
+  await page.getByText("The follow-up was planned.").waitFor();
   await follow(page, "Dashboard");
   await page.getByRole("cell", { name: "Measure again" }).first().waitFor();
 });
@@ -75,6 +75,14 @@ test("a doctor's patient records", async (t) => {
     await page.getByRole("button", { name: tab, exact: true }).click();
     await checkPage(page);
   }
+  await page.getByRole("button", { name: "Lab results" }).click();
+  await page.getByLabel("To", { exact: true }).fill("1990-01-01");
+  await page.getByText("No records on these days.").waitFor();
+  await page.getByRole("button", { name: "All dates" }).click();
+  await page.locator("tbody tr").first().waitFor();
+  await page.getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Patients" }).click();
+  await heading(page, "Patients");
   await page.goto(`${URL_BASE}/patients/11111111-1111-4111-8111-111111111111`);
   await page.getByText("Patient not found.").waitFor();
 

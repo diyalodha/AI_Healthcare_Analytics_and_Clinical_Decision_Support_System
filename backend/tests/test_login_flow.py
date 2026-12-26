@@ -93,6 +93,43 @@ def test_logout_ends_every_session(new_user):
     assert log_in(username, FINAL).status_code == 200
 
 
+def test_the_website_login_cookie(new_user):
+    username, _ = new_user()
+    site = {"X-Requested-With": "website"}
+    url = "/api/v1/auth/me"
+    with TestClient(app) as browser:
+        answer = browser.post(
+            "/api/v1/auth/login", headers=site,
+            data={"username": username, "password": FINAL})
+        assert answer.status_code == 200
+        # The page itself never sees the token.
+        assert answer.json()["access_token"] is None
+        cookie = answer.headers["set-cookie"].lower()
+        for part in ("httponly", "samesite=strict", "path=/api"):
+            assert part in cookie
+        assert "max-age" not in cookie and "expires" not in cookie
+        assert browser.get(url, headers=site).json()["username"] == username
+        # Another site cannot add the header, so the cookie alone is refused.
+        assert browser.get(url).status_code == 403
+        assert browser.post("/api/v1/auth/logout").status_code == 403
+        assert browser.get(
+            url, headers={"Origin": "http://other.example", **site}
+            ).headers.get("access-control-allow-origin") is None
+        assert browser.options(url, headers={
+            "Origin": "http://other.example",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "x-requested-with",
+        }).headers.get("access-control-allow-origin") is None
+        kept = browser.cookies["healthcare_session"]
+        assert browser.post("/api/v1/auth/logout",
+                            headers=site).status_code == 204
+        assert "healthcare_session" not in browser.cookies
+        # A copy of the cookie does not work after logging out either.
+        assert client.get(url, headers={
+            "Cookie": f"healthcare_session={kept}", **site}
+            ).status_code == 401
+
+
 def test_account_locks_after_five_failures(new_user, admin):
     username, user_id = new_user()
     unknown = log_in("nobody-here", "wrong-password")

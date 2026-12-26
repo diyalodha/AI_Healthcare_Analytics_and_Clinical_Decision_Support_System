@@ -1,20 +1,22 @@
-// Calls to the backend, and the login token.
+// Calls to the backend. The login is a cookie that scripts cannot read, so
+// this file only knows whether somebody is logged in.
 
 const BASE = "/api/v1";
-const KEY = "healthcare-token";
+// The backend only accepts the cookie together with this header.
+const FROM_WEBSITE = { "X-Requested-With": "website" };
 
-// Kept for this browser tab only, and gone when the tab is closed.
-let token = sessionStorage.getItem(KEY);
+let logins = 0;
+let login = 0;       // the number of the current login, or 0
 let onExpired = () => {};
+// Tabs share one login. After a new one, the others must load again.
+const tabs = new BroadcastChannel("healthcare-login");
+tabs.onmessage = () => window.location.reload();
 
-export const hasToken = () => Boolean(token);
 export const whenExpired = (action) => { onExpired = action; };
-
-export function setToken(value) {
-  token = value;
-  if (value) sessionStorage.setItem(KEY, value);
-  else sessionStorage.removeItem(KEY);
-}
+const loggedIn = () => {
+  logins += 1;
+  login = logins;
+};
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -37,15 +39,12 @@ function messageFrom(status, body) {
 }
 
 async function send(path, options = {}) {
-  const used = token;
+  const used = login;
   let response;
   try {
     response = await fetch(BASE + path, {
       ...options,
-      headers: {
-        ...(used && { Authorization: `Bearer ${used}` }),
-        ...options.headers,
-      },
+      headers: { ...FROM_WEBSITE, ...options.headers },
     });
   } catch (error) {
     if (error.name === "AbortError") throw error;
@@ -56,8 +55,8 @@ async function send(path, options = {}) {
   options.signal?.throwIfAborted();
   if (!response.ok) {
     // Only if it is still the current login, not one from before.
-    if (response.status === 401 && used && used === token) {
-      setToken(null);
+    if (response.status === 401 && used && used === login) {
+      login = 0;
       onExpired();
     }
     throw new ApiError(response.status, messageFrom(response.status, body));
@@ -82,19 +81,32 @@ const withBody = (method) => (path, body) => send(path, {
 export const post = withBody("POST");
 export const patch = withBody("PATCH");
 
+/** Who is logged in, or null. */
+export async function whoAmI() {
+  try {
+    const user = await get("/auth/me");
+    if (!login) loggedIn();
+    return user;
+  } catch (problem) {
+    if (problem.status === 401) return null;
+    throw problem;
+  }
+}
+
 export async function logIn(username, password) {
-  setToken(null);
-  const answer = await send("/auth/login", {
+  login = 0;
+  await send("/auth/login", {
     method: "POST",
     body: new URLSearchParams({ username, password }),
   });
-  setToken(answer.access_token);
+  loggedIn();
+  tabs.postMessage("new login");
 }
 
 export async function logOut() {
   try {
     await post("/auth/logout");
   } finally {
-    setToken(null);
+    login = 0;
   }
 }

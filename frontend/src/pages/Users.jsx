@@ -4,6 +4,7 @@ import { get, patch, post } from "../api.js";
 import {
   ErrorBox, Field, Loaded, Pager, Table, useAction, useApi,
 } from "../components.jsx";
+import { confirm, toast } from "../feedback.jsx";
 import { dayAndTime } from "../format.js";
 
 const ROLES = ["Doctor", "Nurse", "Data Analyst", "Admin"];
@@ -120,10 +121,18 @@ function EditUser({ user, me, onSaved, onCancel }) {
     onSaved("The names were saved.");
   });
   const reset = useAction(async () => {
+    if (!await confirm({
+      title: "Reset this password?", action: "Reset password",
+      text: `${user.username} is logged out and must use the temporary password once.`,
+    })) return;
     await post(`${url}/reset-password`, { temporary_password: password });
     onSaved(`${user.username} has a new temporary password.`);
   });
   const status = useAction(async () => {
+    if (active && !await confirm({
+      title: "Deactivate this account?", action: "Deactivate",
+      text: `${user.username} is logged out and cannot log in until the account is activated again.`,
+    })) return;
     await patch(`${url}/status`,
       { account_status: active ? "Inactive" : "Active" });
     onSaved(`${user.username} is now ${active ? "inactive" : "active"}.`);
@@ -183,28 +192,22 @@ function EditUser({ user, me, onSaved, onCancel }) {
 export default function Users({ me }) {
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(null);     // "new" or a user
-  const [message, setMessage] = useState("");
   const users = useApi("/users", { page });
   const close = () => setOpen(null);
   const saved = (text) => {
-    setMessage(text);
+    toast(text);
     close();
     users.reload();
-  };
-  const show = (what) => {
-    setMessage("");
-    setOpen(what);
   };
   return (
     <>
       <h1>Users</h1>
-      {message && <p className="note" role="status">{message}</p>}
       {open === "new" && <NewUser onSaved={saved} onCancel={close} />}
       {open && open !== "new" && (
         <EditUser key={open.user_id} user={open} me={me} onSaved={saved}
           onCancel={close} />
       )}
-      {!open && <button onClick={() => show("new")}>New user</button>}
+      {!open && <button onClick={() => setOpen("new")}>New user</button>}
       <Loaded from={users}>{(data) => (
         <>
           <Table rows={data.items} rowKey={(u) => u.user_id} columns={[
@@ -217,7 +220,7 @@ export default function Users({ me }) {
             ["Last login (UTC)", (u) => dayAndTime(u.last_login) || null],
             ["Change", (u) => (
               <button className="quiet" aria-label={`Edit ${u.username}`}
-                onClick={() => show(u)}>Edit</button>
+                onClick={() => setOpen(u)}>Edit</button>
             )],
           ]} />
           <Pager data={data} onPage={setPage} />

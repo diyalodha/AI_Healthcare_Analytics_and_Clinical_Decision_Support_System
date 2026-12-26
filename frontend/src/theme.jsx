@@ -41,7 +41,7 @@ export function ThemeToggle() {
 
 export function ThemeSwitch() {
   const chosen = useSyncExternalStore(
-    watch, () => localStorage.getItem(KEY) ?? "auto");
+    watch, () => localStorage.getItem(KEY) ?? "light");
   return (
     <div className="theme-switch" role="group" aria-label="Theme">
       {Object.entries(THEMES).map(([theme, name]) => (

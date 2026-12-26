@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
-import { Avatar, Loaded, Pager, Table, useApi } from "../components.jsx";
-import { age, day, dayAndTime } from "../format.js";
+import {
+  Avatar, DateRange, Loaded, Pager, Table, useApi,
+} from "../components.jsx";
+import { age, day, dayAndTime, outsideRange } from "../format.js";
 import Icon from "../icons.jsx";
 import Trends from "../Trends.jsx";
 import FollowUps from "./FollowUps.jsx";
@@ -50,7 +52,7 @@ const RECORDS = {
     ["Test", (r) => r.test_name],
     ["Result", (r) => `${r.numeric_result_value ?? r.result_value ?? "–"} ${r.unit ?? ""}`, "number"],
     ["Normal range", range, "number"],
-    ["Note", (r) => (r.abnormal_flag ? "Outside the range" : "")],
+    ["Note", (r) => outsideRange(r) && `${outsideRange(r)} the range`],
   ]],
   "vital-signs": ["Vital signs", "vital_record_id", [
     ["Recorded", (r) => dayAndTime(r.recorded_datetime)],
@@ -65,16 +67,28 @@ const RECORDS = {
 
 function Records({ patientId, tab }) {
   const [page, setPage] = useState(1);
+  const [days, setDays] = useState({ from: "", to: "" });
   const [, key, columns] = RECORDS[tab];
-  const records = useApi(`/patients/${patientId}/${tab}`, { page });
+  const records = useApi(`/patients/${patientId}/${tab}`, { ...days, page });
   return (
-    <Loaded from={records}>{(data) => (
-      <>
-        <Table rows={data.items} rowKey={(r) => r[key]} columns={columns}
-          empty="No records." />
-        <Pager data={data} onPage={setPage} />
-      </>
-    )}</Loaded>
+    <>
+      <div className="filters">
+        <DateRange value={days} onChange={(chosen) => {
+          setDays(chosen);
+          setPage(1);
+        }} />
+      </div>
+      {["vital-signs", "lab-results"].includes(tab)
+        && <Trends patientId={patientId} tab={tab} days={days} />}
+      <Loaded from={records}>{(data) => (
+        <>
+          <Table rows={data.items} rowKey={(r) => r[key]} columns={columns}
+            empty={days.from || days.to ? "No records on these days."
+              : "No records."} />
+          <Pager data={data} onPage={setPage} />
+        </>
+      )}</Loaded>
+    </>
   );
 }
 
@@ -125,8 +139,6 @@ export default function Patient({ me }) {
         {tab === "what-if" && <WhatIf patientId={id} />}
         {tab === "timeline" && <Timeline patientId={id} />}
         {tab === "follow-ups" && <FollowUps patientId={id} me={me} />}
-        {["vital-signs", "lab-results"].includes(tab)
-          && <Trends key={`trends-${tab}`} patientId={id} tab={tab} />}
         {tab in RECORDS && <Records key={tab} patientId={id} tab={tab} />}
       </>
     )}</Loaded>

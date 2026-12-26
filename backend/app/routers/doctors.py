@@ -1,11 +1,13 @@
 """Doctor and department APIs (read-only)."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 
-from ..dependencies import DatabaseDep, PageDep, not_deleted, starts_with
+from ..dependencies import (
+    DatabaseDep, PageDep, not_deleted, order_by, starts_with,
+)
 from ..schemas import Department, DoctorDetail, DoctorSummary, Page
 
 
@@ -66,6 +68,8 @@ def list_doctors(
     ] = None,
     specialization: Annotated[str | None, Query(max_length=100)] = None,
     department_id: UUID | None = None,
+    sort: Literal["name", "-name", "specialization", "-specialization",
+                  "department", "-department"] = "name",
 ):
     conditions, params = [not_deleted("d")], []
     if search:
@@ -81,7 +85,10 @@ def list_doctors(
     return db.fetch_page(
         SUMMARY_COLUMNS,
         f"{SOURCE} WHERE {' AND '.join(conditions)}",
-        "d.Last_Name, d.First_Name, d.Doctor_ID",
+        order_by(sort, {"name": "d.Last_Name, d.First_Name",
+                        "specialization": "d.Specialization",
+                        "department": "dep.Department_Name"},
+                 "d.Doctor_ID"),
         tuple(params), paging.page, paging.page_size,
     )
 

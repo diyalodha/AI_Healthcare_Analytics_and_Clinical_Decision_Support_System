@@ -4,6 +4,7 @@ import { post } from "../api.js";
 import {
   ErrorBox, Field, Level, Loaded, Pager, Table, useAction, useApi,
 } from "../components.jsx";
+import { toast } from "../feedback.jsx";
 import { day } from "../format.js";
 
 const TYPES = [
@@ -31,6 +32,7 @@ export function FollowUpForm({
       ...values, result_id: resultId,
       patient_instructions: values.patient_instructions.trim() || null,
     });
+    toast("The follow-up was planned.");
     onSaved();
   });
   return (

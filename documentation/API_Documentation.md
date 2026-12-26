@@ -12,6 +12,7 @@ All data is synthetic. The API is for academic demonstration only, not for clini
 Authorization: Bearer <token>
 ```
 
+- The website does not see the token. It sends the header `X-Requested-With: website`, and then gets the token as a cookie that scripts and other websites cannot use.
 - A token lasts 30 minutes.
 - Five wrong passwords lock the account for 15 minutes.
 - Logging out, changing a password or being deactivated ends all of that user's logins.
@@ -41,7 +42,7 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/auth/me` | Current user | Logged in |
 | POST | `/auth/logout` | Log out everywhere | Logged in |
 | POST | `/auth/change-password` | Change own password | Logged in |
-| GET | `/patients` | List patients; filter by `search`, `gender`, `risk_category`, `status` | Doctor, Nurse |
+| GET | `/patients` | List patients; filter by `search`, `gender`, `risk_category`, `status`; `sort` by `name`, `born` or `city` | Doctor, Nurse |
 | GET | `/patients/{patient_id}` | Patient details | Doctor, Nurse |
 | GET | `/patients/{patient_id}/admissions` | Admissions | Doctor, Nurse |
 | GET | `/patients/{patient_id}/diagnoses` | Diagnoses | Doctor, Nurse |
@@ -64,7 +65,7 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/analytics/models` | Test results of each model, also by estimated risk, sex and age | Logged in |
 | GET | `/analytics/hospital` | Admissions by year, department and type, patients by gender, and common diagnoses; counted again after ten minutes | Logged in |
 | GET | `/departments` | Departments | Logged in |
-| GET | `/doctors` | List doctors; filter by `search`, `specialization`, `department_id` | Logged in |
+| GET | `/doctors` | List doctors; filter by `search`, `specialization`, `department_id`; `sort` by `name`, `specialization` or `department` | Logged in |
 | GET | `/doctors/{doctor_id}` | Doctor details | Logged in |
 | GET | `/users` | List accounts | Admin |
 | GET | `/users/summary` | Accounts by role, and logins, failed logins and refused requests in the last 24 hours | Admin |
@@ -75,9 +76,11 @@ All paths except `/health` start with `/api/v1`.
 | PATCH | `/doctors/{doctor_id}` | Change the department, availability or status of a doctor | Admin |
 | GET | `/roles` | What each role may do | Admin |
 | GET | `/system` | Database, table sizes and model files | Admin |
-| GET | `/audit-log` | Audit log; filter by `username`, `record_id`, `action_type` | Admin |
+| GET | `/audit-log` | Audit log; filter by `username`, `record_id`, `action_type`, `from` and `to` | Admin |
 
 Except for `/departments` and the analytics, lists are returned in pages. Use `page` (from 1) and `page_size` (1 to 100, default 20). The response contains `items`, `total`, `page` and `page_size`.
+
+A patient's admissions, diagnoses, prescriptions, lab results and vital signs can be limited to certain days with `from` and `to` (for example `2025-01-31`); both days are included. Where a list can be sorted, a minus sign reverses the order: `sort=-born`.
 
 ## Clinical decision support
 
@@ -113,11 +116,11 @@ It lets a login belong to a patient, adds the role Patient, and lets the API acc
 
 ## Website
 
-If `frontend/dist` has been built, the API also serves the website at http://127.0.0.1:8000. The website keeps the login token for the current browser tab only. It hides pages a role cannot use, but the API makes the actual decision for every request.
+If `frontend/dist` has been built, the API also serves the website at http://127.0.0.1:8000. The website keeps its login in a cookie until the browser is closed, for at most 30 minutes, and its tabs share one login. It hides pages a role cannot use, but the API makes the actual decision for every request.
 
 | Feature | What it does |
 |---|---|
-| Light, dark and automatic theme | Automatic follows the computer. The choice is kept in the browser |
+| Light, dark and automatic theme | Light is the default. Automatic follows the computer. The choice is kept in the browser |
 | Alerts (bell) | Lists what needs attention, with a link to the page. Checked again every two minutes |
 | Small menu | The side menu can shrink to icons. The choice is kept in the browser |
 | Hospital dashboard | Patients, admissions, doctors, beds and appointments, with charts of the latest 30 days that have records |

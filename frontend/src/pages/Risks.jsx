@@ -6,6 +6,7 @@ import { ReasonsChart, RiskRing } from "../charts.jsx";
 import {
   ErrorBox, Field, Level, Loaded, useAction, useApi,
 } from "../components.jsx";
+import { toast } from "../feedback.jsx";
 import {
   averageIn, comparedWithAverage, dayAndTime, percent, sentence,
 } from "../format.js";
@@ -22,6 +23,7 @@ function ReviewForm({ estimate, onSaved, onCancel }) {
       decision, comments: comments.trim() || null,
       explanation_helpful: helpful === "" ? null : helpful === "yes",
     });
+    toast("Your review was saved.");
     onSaved();
   });
   return (
@@ -57,7 +59,6 @@ function ReviewForm({ estimate, onSaved, onCancel }) {
 function RiskCard({ patientId, estimate, me, onChange }) {
   const [reasons, setReasons] = useState(estimate.reasons);
   const [form, setForm] = useState(null);      // "review" or "follow-up"
-  const [planned, setPlanned] = useState(false);
   const explain = useAction(async () => setReasons((await get(
     `/patients/${patientId}/risks/${estimate.risk}`)).reasons));
   const average = reasons && averageIn(reasons.explanation);
@@ -99,16 +100,12 @@ function RiskCard({ patientId, estimate, me, onChange }) {
       {estimate.review_comments && (
         <p className="note">Doctor's comment: {estimate.review_comments}</p>
       )}
-      {planned && <p className="note" role="status">The follow-up was planned.</p>}
       {me.can_review_risks && estimate.result_id && !form && (
         <div className="buttons">
           {status === "Pending" && (
             <button onClick={() => setForm("review")}>Review</button>
           )}
-          <button className="quiet" onClick={() => {
-            setPlanned(false);
-            setForm("follow-up");
-          }}>Plan a follow-up</button>
+          <button className="quiet" onClick={() => setForm("follow-up")}>Plan a follow-up</button>
         </div>
       )}
       {form === "review" && status === "Pending" && (
@@ -122,10 +119,7 @@ function RiskCard({ patientId, estimate, me, onChange }) {
         <FollowUpForm patientId={patientId} resultId={estimate.result_id}
           purpose={`Check risk of ${estimate.name}`}
           onCancel={() => setForm(null)}
-          onSaved={() => {
-            setForm(null);
-            setPlanned(true);
-          }} />
+          onSaved={() => setForm(null)} />
       )}
     </article>
   );

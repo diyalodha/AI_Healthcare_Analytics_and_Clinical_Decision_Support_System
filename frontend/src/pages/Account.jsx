@@ -1,9 +1,7 @@
-import { useState } from "react";
-
+import { toast } from "../feedback.jsx";
 import NewPassword from "./NewPassword.jsx";
 
 export default function Account({ me }) {
-  const [saved, setSaved] = useState(false);
   return (
     <>
       <h1>My account</h1>
@@ -17,8 +15,8 @@ export default function Account({ me }) {
       </section>
       <section className="card narrow">
         <h2>Change password</h2>
-        {saved && <p className="note" role="status">Your password was changed. Other devices are logged out.</p>}
-        <NewPassword username={me.username} onDone={() => setSaved(true)} />
+        <NewPassword username={me.username}
+          onDone={() => toast("Your password was changed. Other devices are logged out.")} />
       </section>
     </>
   );

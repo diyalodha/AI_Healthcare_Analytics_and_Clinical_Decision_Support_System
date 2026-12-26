@@ -16,10 +16,10 @@ This takes two to three minutes and needs no password. It starts its own MySQL s
 
 | Test | What it covers | Result |
 |---|---|---|
-| API and database | 176 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, follow-ups, audit log and models | All passed |
-| Website functions | 11 tests of dates, ages, totals, trends and the wording of reasons | All passed |
-| Browser | 13 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
-| Many users at once | 40 users for 12 seconds, 451 requests | No failures, and no doctor saw another doctor's patients |
+| API and database | 179 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, follow-ups, audit log and models | All passed |
+| Website functions | 13 tests of dates, ages, totals, trends and the wording of reasons | All passed |
+| Browser | 14 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
+| Many users at once | 40 users for 12 seconds, 440 requests | No failures, and no doctor saw another doctor's patients |
 
 The browser tests also check every page they visit for script errors, content wider than the screen, and accessibility problems (axe-core). One of them uses a phone-sized screen in dark mode.
 
@@ -29,7 +29,7 @@ The number of requests depends on what else the laptop is doing: full runs on th
 
 | Check | Result |
 |---|---|
-| API tests that only read (the others need the test server) | 150 passed, 26 skipped |
+| API tests that only read (the others need the test server) | 152 passed, 27 skipped |
 | Links between tables | 25,748,016 rows, none pointing to a missing record |
 | Comparison with the source files | See `Source_Comparison_Report.md` |
 | List of results waiting for review | 1.4 to 1.9 seconds |
@@ -43,6 +43,7 @@ The number of requests depends on what else the laptop is doing: full runs on th
 | Seeing or doing more than a role allows | The API checks the role, and for doctors also the patient, on every request | Tests for each role and for another doctor's patients |
 | Guessing passwords | An account locks for 15 minutes after five failures, also when the guesses arrive at the same time | Tests |
 | Stolen passwords or logins | Passwords are stored as Argon2id hashes. Logins end after 30 minutes, and on logout, password change or deactivation | Tests with forged, expired and ended logins |
+| Stealing the website's login, or using it from another website | The login is a cookie that scripts cannot read and that the browser does not send for other websites. The API also requires a header that other websites cannot add | Tests |
 | SQL injection | User input is always sent separately from the SQL | Test, and a review of all SQL in the API |
 | Harmful text in comments | The website shows it as plain text and only runs its own scripts | Browser test |
 | Misuse of the API's database account | It can only change the columns it needs. It cannot delete, or change predictions or the audit log | Tests |

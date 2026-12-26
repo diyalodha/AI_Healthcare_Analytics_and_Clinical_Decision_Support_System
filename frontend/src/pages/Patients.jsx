@@ -8,11 +8,12 @@ export default function Patients() {
   const [query, setQuery] = useSearchParams();
   const search = query.get("search") ?? "";
   const gender = query.get("gender") ?? "";
+  const sort = query.get("sort") ?? "name";
   const [text, setText] = useState(search);
   const patients = useApi("/patients",
-    { search, gender, page: query.get("page") ?? 1 });
+    { search, gender, sort, page: query.get("page") ?? 1 });
   const change = (values) => setQuery(Object.fromEntries(
-    Object.entries({ search, gender, ...values }).filter(([, v]) => v)));
+    Object.entries({ search, gender, sort, ...values }).filter(([, v]) => v)));
   useEffect(() => setText(search), [search]);
 
   return (
@@ -41,17 +42,18 @@ export default function Patients() {
       <Loaded from={patients}>{(data) => (
         <>
           <Table rows={data.items} rowKey={(p) => p.patient_id}
-            empty="No patients found." columns={[
+            empty="No patients found." sort={sort}
+            onSort={(by) => change({ sort: by })} columns={[
               ["Name", (p) => (
                 <Link to={`/patients/${p.patient_id}`}>
                   {p.last_name}, {p.first_name}
                 </Link>
-              )],
+              ), , "name"],
               ["Age", (p) => age(p.date_of_birth), "number"],
-              ["Born", (p) => day(p.date_of_birth)],
+              ["Born", (p) => day(p.date_of_birth), , "born"],
               ["Gender", (p) => p.gender],
               ["Blood group", (p) => p.blood_group],
-              ["City", (p) => p.city],
+              ["City", (p) => p.city, , "city"],
             ]} />
           <Pager data={data} onPage={(page) => change({ page })} />
         </>

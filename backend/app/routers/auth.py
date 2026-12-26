@@ -2,10 +2,12 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 
-from ..auth import AuditDep, LoggedInDep, SettingsDep
+from ..auth import (
+    COOKIE, AuditDep, LoggedInDep, SettingsDep, from_website,
+)
 from ..dependencies import DatabaseDep
 from ..schemas import Me, PasswordChange, Token
 from ..security import create_token, hash_password, verify_password
@@ -50,8 +52,9 @@ def count_attempt(db, settings, user_id: str) -> bool:
 def login(
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: DatabaseDep, settings: SettingsDep, audit: AuditDep,
-    response: Response,
+    request: Request, response: Response,
 ):
+    """Returns a token. The website gets it as a cookie instead."""
     username = form.username.strip()[:100]
     account = db.fetch_one(
         """
@@ -95,6 +98,12 @@ def login(
                      cursor=cursor)
 
     response.headers["Cache-Control"] = "no-store"
+    if from_website(request):
+        # Gone when the browser is closed, and never sent by other sites.
+        response.set_cookie(
+            COOKIE, token, path="/api", httponly=True, samesite="strict",
+            secure=request.url.scheme == "https")
+        token = None
     return {
         "access_token": token,
         "token_type": "bearer",
@@ -109,7 +118,8 @@ def me(user: LoggedInDep):
 
 
 @router.post("/logout", status_code=204)
-def logout(user: LoggedInDep, db: DatabaseDep, audit: AuditDep):
+def logout(user: LoggedInDep, db: DatabaseDep, audit: AuditDep,
+           response: Response):
     """Log out everywhere: all of this user's tokens stop working."""
     with db.transaction() as cursor:
         cursor.execute(
@@ -119,6 +129,8 @@ def logout(user: LoggedInDep, db: DatabaseDep, audit: AuditDep):
         )
         audit.record("LOGOUT", "Login", "Logged out", user, table="users",
                      record_id=user.user_id, cursor=cursor)
+    response.delete_cookie(COOKIE, path="/api", httponly=True,
+                           samesite="strict")
 
 
 @router.post("/change-password", status_code=204)

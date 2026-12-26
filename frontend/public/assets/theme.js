@@ -4,8 +4,8 @@
   const apply = () => {
     const chosen = localStorage.getItem("healthcare-theme");
     document.documentElement.dataset.theme =
-      ["light", "dark"].includes(chosen) ? chosen
-        : system.matches ? "dark" : "light";
+      chosen === "dark" || (chosen === "auto" && system.matches)
+        ? "dark" : "light";
   };
   apply();
   system.addEventListener("change", apply);

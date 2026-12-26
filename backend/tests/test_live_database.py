@@ -199,6 +199,38 @@ def test_doctors_and_departments(client):
     assert sum(d["doctors"] for d in departments) == doctors["total"]
 
 
+def test_date_ranges(client, patient_id):
+    for path, field in DATE_FIELDS.items():
+        url = f"/api/v1/patients/{patient_id}/{path}"
+        everything = client.get(url, params={"page_size": 100}).json()
+        days = sorted(r[field][:10] for r in everything["items"])
+        if not days:
+            continue
+        # The last day is included, whatever the time of day.
+        found = client.get(url, params={
+            "from": days[0], "to": days[-1], "page_size": 100}).json()
+        assert found["total"] == everything["total"]
+        one = client.get(url, params={"from": days[0], "to": days[0]}).json()
+        assert one["total"] == days.count(days[0])
+
+
+def test_sorting(client):
+    for path, sort, field in (
+        ("patients", "born", "date_of_birth"), ("patients", "city", "city"),
+        ("doctors", "specialization", "specialization"),
+        ("doctors", "department", "department_name"),
+    ):
+        first, last = (client.get(f"/api/v1/{path}", params={
+            "sort": way + sort, "page_size": 100}).json()["items"]
+            for way in ("", "-"))
+        up = [r[field].lower() for r in first if r[field]]
+        down = [r[field].lower() for r in last if r[field]]
+        assert up == sorted(up) and down == sorted(down, reverse=True)
+        assert up[0] <= down[0]
+    assert client.get("/api/v1/patients",
+                      params={"sort": "phone"}).status_code == 422
+
+
 def test_overview_lab_and_pharmacy(client):
     found = client.get("/api/v1/overview")
     assert found.status_code == 200, found.text

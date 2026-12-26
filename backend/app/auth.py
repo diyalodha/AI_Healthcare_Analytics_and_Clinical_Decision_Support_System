@@ -15,7 +15,31 @@ from .security import read_token
 ROLES_WITH_ALL_PATIENTS = {"Nurse"}
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
-_bearer = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+_bearer = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login",
+                               auto_error=False)
+# The website's login. Scripts in the browser cannot read this cookie.
+COOKIE = "healthcare_session"
+
+
+def from_website(request: Request) -> bool:
+    """Whether the website sent this. Another site cannot add the header,
+    because the browser would first ask this API, which does not agree."""
+    return request.headers.get("X-Requested-With") == "website"
+
+
+def sent_token(
+    request: Request, token: Annotated[str | None, Depends(_bearer)],
+) -> str:
+    """The token of an API client, or else the website's cookie."""
+    if token:
+        return token
+    token = request.cookies.get(COOKIE)
+    if not token:
+        raise HTTPException(401, "Please log in.",
+                            {"WWW-Authenticate": "Bearer"})
+    if not from_website(request):
+        raise HTTPException(403, "This request did not come from the website.")
+    return token
 
 
 @dataclass(frozen=True)
@@ -66,7 +90,7 @@ def load_user(db: Database, user_id: str, version: int) -> CurrentUser | None:
 
 
 def logged_in_user(
-    token: Annotated[str, Depends(_bearer)],
+    token: Annotated[str, Depends(sent_token)],
     settings: SettingsDep,
     db: Annotated[Database, Depends(get_database)],
 ) -> CurrentUser:

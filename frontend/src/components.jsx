@@ -2,7 +2,7 @@ import { Component, useCallback, useEffect, useId, useState } from "react";
 import { Link } from "react-router";
 
 import { get } from "./api.js";
-import { day, dayAndTime, number, percent } from "./format.js";
+import { day, dayAndTime, number, percent, sortRows } from "./format.js";
 import Icon from "./icons.jsx";
 
 /** Load data; keeps the old data on screen while new data is loading. */
@@ -172,20 +172,67 @@ export function Field({ label, hint, children }) {
   );
 }
 
-/** columns: [title, function giving the content, optional "number"] */
-export function Table({ columns, rows, rowKey, empty = "Nothing found." }) {
+/** Choose the days to show; both can be left empty. value: {from, to} */
+export function DateRange({ value, onChange }) {
+  const field = (key, label, limits) => (
+    <Field label={label}>{(props) => (
+      <input {...props} {...limits} type="date" value={value[key]}
+        onChange={(e) => onChange({ ...value, [key]: e.target.value })} />
+    )}</Field>
+  );
+  return (
+    <>
+      {field("from", "From", { max: value.to || undefined })}
+      {field("to", "To", { min: value.from || undefined })}
+      {(value.from || value.to) && (
+        <button type="button" className="quiet"
+          onClick={() => onChange({ from: "", to: "" })}>All dates</button>
+      )}
+    </>
+  );
+}
+
+/** columns: [title, function giving the content, optional "number", sort]
+ *
+ * sort is a name that the API can sort by, with the props sort ("-name" is
+ * highest first) and onSort. In a table that already has all its rows, it is
+ * a function giving the value to compare. */
+export function Table({
+  columns, rows, rowKey, empty = "Nothing found.", sort, onSort,
+}) {
+  const [own, setOwn] = useState("");
   if (!rows.length) return <Empty>{empty}</Empty>;
+  const sorted = onSort ? sort : own;
+  const by = sorted.replace("-", "");
+  const chosen = columns.find(([title, , , value]) =>
+    typeof value === "function" && title === by);
+  const ordered = chosen
+    ? sortRows(rows, chosen[3], sorted.startsWith("-")) : rows;
+  const heading = ([title, , kind, value]) => {
+    const key = typeof value === "function" ? title : value;
+    const active = Boolean(key) && key === by;
+    const down = sorted.startsWith("-");
+    return (
+      <th key={title} scope="col" className={kind}
+        aria-sort={active ? (down ? "descending" : "ascending") : undefined}>
+        {key ? (
+          <button type="button" className="sort" onClick={() =>
+            (onSort ?? setOwn)(active && !down ? `-${key}` : key)}>
+            {title}<span aria-hidden="true">{active ? (down ? "↓" : "↑") : "↕"}</span>
+          </button>
+        ) : title}
+      </th>
+    );
+  };
   return (
     // Focusable, so that a wide table can be scrolled with the keyboard.
     <div className="scroll" tabIndex={0} role="group" aria-label="Table">
       <table>
         <thead>
-          <tr>{columns.map(([title, , kind]) => (
-            <th key={title} scope="col" className={kind}>{title}</th>
-          ))}</tr>
+          <tr>{columns.map(heading)}</tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {ordered.map((row) => (
             <tr key={rowKey(row)}>{columns.map(([title, content, kind]) => (
               <td key={title} className={kind}>{content(row) ?? "–"}</td>
             ))}</tr>
