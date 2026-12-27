@@ -216,6 +216,28 @@ def test_roles_and_system_status(admin):
     assert {"patients", "audit_log"} <= {t["name"] for t in system["tables"]}
 
 
+def test_patient_directory_shows_nothing_medical(admin):
+    url = "/api/v1/patient-directory"
+    body = client.get(url, headers=admin,
+                      params={"sort": "-age", "page_size": 100}).json()
+    assert set(body["items"][0]) == {
+        "patient_id", "first_name", "last_name", "age", "city", "status"}
+    ages = [p["age"] for p in body["items"]]
+    assert ages == sorted(ages, reverse=True)
+    name = body["items"][0]["last_name"]
+    found = client.get(url, headers=admin, params={"search": name}).json()
+    assert 0 < found["total"] < body["total"]
+    assert client.get(url, headers=admin,
+                      params={"search": "%%"}).json()["total"] == 0
+    patient = body["items"][0]["patient_id"]
+    assert client.get(f"/api/v1/patients/{patient}",
+                      headers=admin).status_code == 403
+    latest = client.get("/api/v1/audit-log", headers=admin,
+                        params={"action_type": "VIEW"}).json()["items"]
+    assert "Opened the patient directory" in {
+        e["action_description"] for e in latest}
+
+
 def test_overview_and_alerts(new_user, admin):
     found = client.get("/api/v1/overview", headers=admin).json()
     assert len(found["days"]) == 30

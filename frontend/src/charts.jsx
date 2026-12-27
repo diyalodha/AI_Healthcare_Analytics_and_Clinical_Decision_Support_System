@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import {
-  axisTop, day, number, percent, reasonList, sentence,
+  axisTop, day, monthName, number, percent, reasonList, sentence,
 } from "./format.js";
 
 /** How much each input raised (right) or lowered (left) one estimate. */
@@ -46,10 +46,11 @@ export function ReasonsChart({ reasons }) {
   );
 }
 
-/** Horizontal bars. rows: {key, name, parts: [{name, value, tone}]} */
-export function Bars({ rows, caption, legend }) {
+/** Horizontal bars. rows: {key, name, parts: [{name, value, tone}]}
+ * show turns a value into text. */
+export function Bars({ rows, caption, legend, show = number }) {
   const total = (row) => row.parts.reduce((sum, p) => sum + p.value, 0);
-  const largest = Math.max(1, ...rows.map(total));
+  const largest = Math.max(...rows.map(total)) || 1;
   return (
     <figure className="chart">
       <figcaption>
@@ -65,7 +66,7 @@ export function Bars({ rows, caption, legend }) {
       <ul className="bars">
         {rows.map((row) => {
           const text = `${row.name}: ` + row.parts.map((p) =>
-            `${p.name ? `${p.name} ` : ""}${number(p.value)}`).join(", ");
+            `${p.name ? `${p.name} ` : ""}${show(p.value)}`).join(", ");
           return (
             <li key={row.key} title={text} aria-label={text}>
               <span className="label">{row.name}</span>
@@ -74,7 +75,7 @@ export function Bars({ rows, caption, legend }) {
                   <i key={p.name ?? "all"} className={`bar ${p.tone}`}
                     style={{ width: `${82 * p.value / largest}%` }} />
                 ))}
-                <span className="value">{number(total(row))}</span>
+                <span className="value">{show(total(row))}</span>
               </span>
             </li>
           );
@@ -278,6 +279,101 @@ export function AreaChart({ caption, days, unit }) {
           </table>
         </div>
       </details>
+    </figure>
+  );
+}
+
+/** Admissions beside discharges. rows: {month, admissions, discharges} */
+export function MonthChart({ caption, rows }) {
+  const top = axisTop(Math.max(...rows.flatMap((r) => [r.admissions, r.discharges])));
+  return (
+    <figure className="chart">
+      <figcaption>
+        <strong>{caption}</strong>
+        <span className="legend">
+          <span><i className="swatch strong" /> Admissions</span>
+          <span><i className="swatch soft" /> Discharges</span>
+        </span>
+      </figcaption>
+      <div className="axes">
+        <Scale top={top} />
+        <ul className="months">
+          {rows.map((r) => {
+            const text = `${monthName(r.month)}: ${number(r.admissions)} admissions, `
+              + `${number(r.discharges)} discharges`;
+            return (
+              <li key={r.month} title={text} aria-label={text}>
+                <span className="plot" aria-hidden="true">
+                  <i className="bar strong" style={{ height: `${100 * r.admissions / top}%` }} />
+                  <i className="bar soft" style={{ height: `${100 * r.discharges / top}%` }} />
+                </span>
+                <span className="label" aria-hidden="true">{monthName(r.month).slice(0, 3)}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="ends">
+          <span>{monthName(rows[0].month)}</span><span>{monthName(rows.at(-1).month)}</span>
+        </div>
+      </div>
+      <details>
+        <summary>Show as a table</summary>
+        <div className="scroll short" tabIndex={0} role="group" aria-label={caption}>
+          <table>
+            <thead><tr>
+              <th scope="col">Month</th>
+              <th scope="col" className="number">Admissions</th>
+              <th scope="col" className="number">Discharges</th>
+            </tr></thead>
+            <tbody>{rows.map((r) => (
+              <tr key={r.month}>
+                <td>{monthName(r.month)}</td>
+                <td className="number">{number(r.admissions)}</td>
+                <td className="number">{number(r.discharges)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </details>
+    </figure>
+  );
+}
+
+/** Confusion matrix: what the model said against what was true. */
+export function ConfusionChart({ model }) {
+  const c = model.confusion;
+  const rows = [
+    ["Really had it", [c.true_positive, "found"], [c.false_negative, "missed"]],
+    ["Did not have it", [c.false_positive, "false alarm"], [c.true_negative, "correctly not flagged"]],
+  ];
+  return (
+    <figure className="chart">
+      <figcaption><strong>Where is it right and wrong?</strong></figcaption>
+      <table className="confusion">
+        <thead><tr>
+          <th scope="col">Test records</th>
+          <th scope="col">Flagged</th>
+          <th scope="col">Not flagged</th>
+        </tr></thead>
+        <tbody>{rows.map(([name, ...cells]) => (
+          <tr key={name}>
+            <th scope="row">{name}</th>
+            {cells.map(([count, meaning]) => {
+              const part = 100 * count / (cells[0][0] + cells[1][0]);
+              return (
+                <td key={meaning} style={{ "--part": `${0.45 * part}%` }}>
+                  <strong>{number(count)}</strong>
+                  <small>{percent(part, 0)} {meaning}</small>
+                </td>
+              );
+            })}
+          </tr>
+        ))}</tbody>
+      </table>
+      <small>
+        The percentages add up to 100 in each row. A stronger colour means a
+        larger share of the row.
+      </small>
     </figure>
   );
 }

@@ -57,6 +57,17 @@ class PatientDetail(PatientSummary):
     latest_health_score: float | None
 
 
+class DirectoryPatient(BaseModel):
+    """What an admin may see of a patient: nothing medical."""
+
+    patient_id: str
+    first_name: str
+    last_name: str
+    age: int
+    city: str | None
+    status: str | None
+
+
 class Department(BaseModel):
     department_id: str
     department_name: str
@@ -65,6 +76,11 @@ class Department(BaseModel):
     location: str | None
     floor_number: int | None
     status: str | None
+    capacity: int | None
+    extension: str | None
+    open_all_day: bool
+    opens: str | None
+    closes: str | None
     doctors: int
 
 
@@ -380,6 +396,61 @@ class HospitalTotals(BaseModel):
     diagnoses: list[NameCount]
 
 
+class MonthCount(BaseModel):
+    """month is the first day of the month."""
+
+    month: date
+    admissions: int
+    discharges: int
+
+
+class StayCount(BaseModel):
+    days: int
+    admissions: int
+
+
+class Stays(BaseModel):
+    counted_at: datetime
+    latest_admission: date | None
+    months: list[MonthCount]
+    stays: list[StayCount]
+
+
+class LabCount(BaseModel):
+    """below and above are results outside their own normal range."""
+
+    test: str
+    year: int
+    results: int
+    below: int
+    above: int
+
+
+class LabTotals(BaseModel):
+    counted_at: datetime
+    counts: list[LabCount]
+
+
+class ModelRun(BaseModel):
+    estimates: Literal["diseases", "readmission"]
+    version: str
+    patients: int
+    latest: datetime
+
+
+class DoctorAnswers(BaseModel):
+    risk: RiskKey
+    name: str
+    agreed: int
+    disagreed: int
+
+
+class PredictionActivity(BaseModel):
+    counted_at: datetime
+    runs: list[ModelRun]
+    answers: list[DoctorAnswers]
+
+
 class DayCount(BaseModel):
     day: date
     admissions: int
@@ -455,6 +526,15 @@ class GroupResult(BaseModel):
     recall_percent: float
 
 
+class Confusion(BaseModel):
+    """Test records by what the model said and what was true."""
+
+    true_positive: int
+    false_positive: int
+    true_negative: int
+    false_negative: int
+
+
 class ModelReport(BaseModel):
     """Results on real people who were not used for training."""
 
@@ -467,6 +547,13 @@ class ModelReport(BaseModel):
     auc_high: float
     recall_percent: float
     precision_percent: float
+    specificity_percent: float
+    accuracy_percent: float
+    accuracy_if_always_no_percent: float
+    f1: float
+    confusion: Confusion
+    version: str
+    trained_on: date
     levels: list[LevelRate]
     bands: list[RiskBand]
     groups: list[GroupResult]

@@ -20,11 +20,12 @@ test("the admin's pages", async (t) => {
   await logIn(page, ADMIN, ADMIN_PASSWORD);
   await dashboard(page);
   assert.deepEqual(await menu(page),
-    ["Dashboard", "Lab", "Pharmacy", "Users", "Doctors", "Permissions",
+    ["Dashboard", "Lab", "Pharmacy", "Users", "Patient directory",
+      "Departments", "Doctors", "Permissions",
       "Audit log", "Analytics", "System", "My account"]);
   await checkPage(page);
-  for (const name of ["Lab", "Pharmacy", "Users", "Doctors", "Permissions", "Audit log",
-    "Analytics", "System", "My account"]) {
+  for (const name of ["Lab", "Pharmacy", "Users", "Patient directory", "Departments",
+    "Doctors", "Permissions", "Audit log", "Analytics", "System", "My account"]) {
     await follow(page, name);
     await heading(page, name);
     await checkPage(page);
@@ -87,6 +88,35 @@ test("the login cookie, a second tab, and sorting", async (t) => {
   await checkPage(tab);
   await tab.reload();
   await sorted();
+});
+
+test("the patient directory, departments and model results", async (t) => {
+  const page = await visitor(t);
+  await logIn(page, ADMIN, ADMIN_PASSWORD);
+  await follow(page, "Patient directory");
+  await page.getByRole("button", { name: /^Age/ }).click();
+  await page.locator("th[aria-sort=ascending]", { hasText: "Age" }).waitFor();
+  assert.equal(await page.locator("tbody a").count(), 0, "no link to a record");
+
+  await follow(page, "Departments");
+  const row = page.locator("tbody tr", { hasText: "Surgery" });
+  // Filled in when the overview has arrived.
+  await page.waitForFunction(() => /^\d+$/.test(
+    document.querySelector("tbody tr td:nth-child(7)")?.innerText));
+  const doctors = Number(await row.locator("a").innerText());
+  await row.getByRole("link").click();
+  await heading(page, "Doctors");
+  await page.waitForFunction((n) =>
+    document.querySelectorAll("tbody tr").length === n, doctors);
+
+  await follow(page, "Analytics");
+  await page.getByLabel("Look closer at one model").selectOption("Stroke");
+  await page.getByText("Where is it right and wrong?").waitFor();
+  await page.getByText("% missed").waitFor();
+  await page.getByRole("button", { name: "Hospital" }).click();
+  await page.getByText("Admissions and discharges by month").waitFor();
+  await page.getByLabel("Test of the second chart").selectOption("Blood glucose");
+  await checkPage(page);
 });
 
 test("moving a doctor, and the hospital analytics", async (t) => {

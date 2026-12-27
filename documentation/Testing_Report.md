@@ -16,10 +16,10 @@ This takes two to three minutes and needs no password. It starts its own MySQL s
 
 | Test | What it covers | Result |
 |---|---|---|
-| API and database | 179 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, follow-ups, audit log and models | All passed |
-| Website functions | 13 tests of dates, ages, totals, trends and the wording of reasons | All passed |
-| Browser | 14 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
-| Many users at once | 40 users for 12 seconds, 440 requests | No failures, and no doctor saw another doctor's patients |
+| API and database | 181 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, follow-ups, audit log and models | All passed |
+| Website functions | 15 tests of dates, ages, totals, trends and the wording of reasons | All passed |
+| Browser | 15 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
+| Many users at once | 40 users for 12 seconds, 683 requests | No failures, and no doctor saw another doctor's patients |
 
 The browser tests also check every page they visit for script errors, content wider than the screen, and accessibility problems (axe-core). One of them uses a phone-sized screen in dark mode.
 
@@ -29,11 +29,12 @@ The number of requests depends on what else the laptop is doing: full runs on th
 
 | Check | Result |
 |---|---|
-| API tests that only read (the others need the test server) | 152 passed, 27 skipped |
+| API tests that only read (the others need the test server) | 153 passed, 28 skipped |
 | Links between tables | 25,748,016 rows, none pointing to a missing record |
 | Comparison with the source files | See `Source_Comparison_Report.md` |
 | List of results waiting for review | 1.4 to 1.9 seconds |
 | Analytics totals | About 5 seconds the first time, then stored for ten minutes |
+| Counting all 3,000,000 lab results by test and year | About 7 seconds the first time, then stored for ten minutes |
 
 ## Security review
 

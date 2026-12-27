@@ -4,15 +4,18 @@ import json
 import threading
 import time
 from collections import Counter, defaultdict
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
 from functools import lru_cache
 
 from fastapi import APIRouter, HTTPException
 
 from ..config import PROJECT_ROOT
 from ..dependencies import DatabaseDep, not_deleted
-from ..schemas import HospitalTotals, ModelReport, Totals
-from .risks import DISEASES, READMISSION, from_model, risk_name
+from ..schemas import (
+    HospitalTotals, LabTotals, ModelReport, PredictionActivity, Stays, Totals,
+)
+from .risks import BY_WORDING, DISEASES, READMISSION, from_model, risk_name
 
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
@@ -34,6 +37,20 @@ def kept(name: str, db, count) -> dict:
             found = _saved[name] = {
                 "result": count(db), "database": db, "at": time.monotonic()}
         return found["result"]
+
+
+def in_parts(db, sql: str) -> list[dict]:
+    """Rows of a count over a whole large table, made in 32 short parts.
+
+    sql must limit an ID to a range with two parameters. The IDs are random
+    hexadecimal text, so the parts are about equally large. Rows of the same
+    group appear once for each part, and the caller adds them up.
+    """
+    edges = [f"{start:02x}" for start in range(0, 256, 8)] + ["g"]
+    with ThreadPoolExecutor(3) as pool:
+        return [row for rows in pool.map(
+            lambda ends: db.fetch_all(sql, ends), zip(edges, edges[1:]))
+            for row in rows]
 
 
 def count_totals(db) -> dict:
@@ -136,7 +153,119 @@ def hospital(db: DatabaseDep):
     return kept("hospital", db, count_hospital)
 
 
-def report(risk: str, name: str, details: dict, result: dict) -> dict:
+def count_stays(db) -> dict:
+    # A discharge is counted by its date. The status in the records still
+    # says "Admitted" for half of the patients who have already left.
+    rows = in_parts(
+        db,
+        f"""
+        SELECT EXTRACT(YEAR_MONTH FROM a.Admission_Date) AS started,
+               EXTRACT(YEAR_MONTH FROM a.Actual_Discharge_Date) AS ended,
+               a.Length_of_Stay AS days, COUNT(*) AS found,
+               MAX(a.Admission_Date) AS latest
+        FROM admissions a
+        WHERE a.Admission_ID >= %s AND a.Admission_ID < %s
+          AND {not_deleted('a')}
+        GROUP BY started, ended, days
+        """)
+    admissions, discharges, stays = Counter(), Counter(), Counter()
+    for row in rows:
+        admissions[row["started"]] += row["found"]
+        if row["ended"]:
+            discharges[row["ended"]] += row["found"]
+        if row["days"] is not None:
+            stays[row["days"]] += row["found"]
+    latest = max((row["latest"] for row in rows), default=None)
+    return {
+        "counted_at": datetime.now().replace(microsecond=0),
+        "latest_admission": latest and latest.date(),
+        "months": [{"month": date(month // 100, month % 100, 1),
+                    "admissions": admissions[month],
+                    "discharges": discharges[month]}
+                   for month in sorted(admissions | discharges)],
+        "stays": [{"days": days, "admissions": found}
+                  for days, found in sorted(stays.items())],
+    }
+
+
+@router.get("/stays", response_model=Stays)
+def stays(db: DatabaseDep):
+    """Admissions and discharges by month, and how long patients stayed."""
+    return kept("stays", db, count_stays)
+
+
+def count_lab_results(db) -> dict:
+    rows = in_parts(
+        db,
+        f"""
+        SELECT l.Lab_Test_ID AS id, YEAR(l.Test_Date) AS year,
+               COUNT(*) AS results,
+               COALESCE(SUM(l.Numeric_Result_Value
+                            < l.Reference_Min_Value), 0) AS below,
+               COALESCE(SUM(l.Numeric_Result_Value
+                            > l.Reference_Max_Value), 0) AS above
+        FROM lab_results l
+        WHERE l.Lab_Result_ID >= %s AND l.Lab_Result_ID < %s
+          AND {not_deleted('l')}
+        GROUP BY id, year
+        """)
+    names = {row["id"]: row["name"] for row in db.fetch_all(
+        "SELECT t.Lab_Test_ID AS id, t.Test_Name AS name FROM lab_tests t")}
+    sums = defaultdict(Counter)
+    for row in rows:
+        sums[names[row["id"]], row["year"]].update(
+            {key: int(row[key]) for key in ("results", "below", "above")})
+    return {
+        "counted_at": datetime.now().replace(microsecond=0),
+        "counts": [{"test": test, "year": year, "results": found["results"],
+                    "below": found["below"], "above": found["above"]}
+                   for (test, year), found in sorted(sums.items())],
+    }
+
+
+@router.get("/lab", response_model=LabTotals)
+def lab(db: DatabaseDep):
+    """Lab results outside their normal range, by test and year."""
+    return kept("lab results", db, count_lab_results)
+
+
+def count_predictions(db) -> dict:
+    runs = db.fetch_all(
+        f"""
+        SELECT s.Prediction_Type AS type, s.Model_Version AS version,
+               COUNT(*) AS patients, MAX(s.Prediction_Date) AS latest
+        FROM prediction_sessions s
+        WHERE s.Prediction_Type IN ('Disease Risk', 'Readmission Risk')
+          AND {from_model('s')}
+        GROUP BY type, version ORDER BY type, version
+        """)
+    return {
+        "counted_at": datetime.now().replace(microsecond=0),
+        "runs": [{**row, "estimates": (
+            "diseases" if row["type"] == "Disease Risk" else "readmission")}
+            for row in runs]}
+
+
+@router.get("/predictions", response_model=PredictionActivity)
+def predictions(db: DatabaseDep):
+    """When the models last ran, and how often doctors agreed."""
+    answers = db.fetch_all(
+        """
+        SELECT f.Predicted_Disease AS name,
+               SUM(f.Feedback_Category = 'Accurate') AS agreed,
+               SUM(f.Feedback_Category = 'Incorrect') AS disagreed
+        FROM ai_feedback f GROUP BY name ORDER BY COUNT(*) DESC, name
+        """)
+    return {
+        **kept("predictions", db, count_predictions),
+        # Feedback on a readmission result names no disease.
+        "answers": [{**row, "name": row["name"] or READMISSION,
+                     "risk": BY_WORDING.get(row["name"], "readmission")}
+                    for row in answers]}
+
+
+def report(risk: str, name: str, version: str, details: dict,
+           result: dict) -> dict:
     test = result["test"]
     low, high = test["auc_95_percent_range"]
     return {
@@ -145,6 +274,11 @@ def report(risk: str, name: str, details: dict, result: dict) -> dict:
         "auc_low": low, "auc_high": high,
         "recall_percent": 100 * test["recall"],
         "precision_percent": 100 * test["precision"],
+        "specificity_percent": 100 * test["specificity"],
+        "accuracy_percent": 100 * test["accuracy"],
+        "accuracy_if_always_no_percent": 100 * test["accuracy_if_always_no"],
+        "f1": test["f1"], "confusion": test["confusion"],
+        "version": version, "trained_on": details["trained_on"],
         "levels": [{"level": row["level"],
                     "actual_percent": 100 * row["actual_rate"]}
                    for row in result["levels"]],
@@ -166,10 +300,11 @@ def read_reports() -> list[dict]:
     reports = []
     for risk, (_, name, _) in DISEASES.items():
         details = read(f"multi_disease_risk_v1/{risk}")
-        reports.append(report(risk, name, details, details["results"]))
+        reports.append(report(risk, name, "multi_disease_risk_v1", details,
+                              details["results"]))
     details = read("readmission_risk_v1")
-    reports.append(report("readmission", READMISSION, details,
-                          details["results"]["app"]))
+    reports.append(report("readmission", READMISSION, "readmission_risk_v1",
+                          details, details["results"]["app"]))
     return reports
 
 

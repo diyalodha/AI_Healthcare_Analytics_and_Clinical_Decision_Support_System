@@ -8,6 +8,8 @@ import { ErrorBox, Loading, SafetyNet } from "./components.jsx";
 import Account from "./pages/Account.jsx";
 import Analytics from "./pages/Analytics.jsx";
 import AuditLog from "./pages/AuditLog.jsx";
+import Departments from "./pages/admin/Departments.jsx";
+import Directory from "./pages/admin/Directory.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Doctors from "./pages/Doctors.jsx";
 import Lab from "./pages/Lab.jsx";
@@ -35,6 +37,8 @@ function pagesFor(user) {
     ["/lab", "Lab", <Lab />, "lab"],
     ["/pharmacy", "Pharmacy", <Pharmacy />, "prescription"],
     user.can_manage_users && ["/users", "Users", <Users me={user} />, "users"],
+    user.can_manage_users && ["/directory", "Patient directory", <Directory />, "directory"],
+    user.can_manage_users && ["/departments", "Departments", <Departments />, "departments"],
     user.can_manage_users && ["/doctors", "Doctors", <Doctors />, "doctors"],
     user.can_manage_users && ["/roles", "Permissions", <Roles />, "roles"],
     user.can_manage_users && ["/audit-log", "Audit log", <AuditLog />, "audit"],

@@ -26,6 +26,9 @@ export function day(value) {
     { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** "Jun 2026" */
+export const monthName = (value) => day(value).split(" ").slice(1).join(" ");
+
 export function dayAndTime(value) {
   if (!value) return "";
   const time = new Date(value).toLocaleTimeString("en-GB",
@@ -57,6 +60,22 @@ export function sumBy(rows, key) {
   return [...sums].sort((a, b) => b[1] - a[1]);
 }
 
+/** Lab counts added up for each value of a key, in order of that value. */
+export function addUp(counts, key) {
+  const sums = new Map();
+  for (const row of counts) {
+    const sum = sums.get(row[key])
+      ?? { [key]: row[key], results: 0, below: 0, above: 0 };
+    for (const part of ["results", "below", "above"]) sum[part] += row[part];
+    sums.set(row[key], sum);
+  }
+  return sortRows([...sums.values()], (row) => row[key]);
+}
+
+/** Leaves out the month in which the records end, and later months. */
+export const fullMonths = (months, latest) =>
+  months.filter((m) => m.month.slice(0, 7) < (latest ?? "").slice(0, 7));
+
 /** Rows in order of a value; rows without one always come last. */
 export function sortRows(rows, value, down) {
   const missing = (v) => v === null || v === undefined || v === "";
@@ -87,7 +106,9 @@ export const changeIn = (now, before) =>
 export function axisTop(largest) {
   if (largest <= 0) return 1;
   const size = 10 ** Math.floor(Math.log10(largest));
-  return size * [1, 2, 4, 6, 8, 10].find((step) => largest <= step * size);
+  // Half of the axis is labelled as well, and half of 3 is not a whole number.
+  return size * [1, 2, 3, 4, 6, 8, 10].find((step) =>
+    largest <= step * size && (step !== 3 || size > 1));
 }
 
 export function greeting(hour = new Date().getHours()) {

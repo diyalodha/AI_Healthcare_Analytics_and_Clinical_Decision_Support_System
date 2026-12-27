@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  age, averageIn, axisTop, changeIn, comparedWithAverage, day, greeting,
-  reasonList, series, outsideRange, sortRows, sumBy,
+  addUp, age, averageIn, axisTop, changeIn, comparedWithAverage, day, fullMonths,
+  greeting, monthName, reasonList, series, outsideRange, sortRows, sumBy,
 } from "./format.js";
 
 const explanation = "Estimated risk of COPD: 31.2%. The average in the "
@@ -81,8 +81,22 @@ test("change against the time before", () => {
 });
 
 test("the top of an axis is round and not below the largest value", () => {
-  assert.deepEqual([0, 3, 90, 100, 101, 778].map(axisTop),
-    [1, 4, 100, 100, 200, 800]);
+  assert.deepEqual([0, 3, 90, 100, 101, 778, 2450].map(axisTop),
+    [1, 4, 100, 100, 200, 800, 3000]);
+});
+
+test("the month in which the records end is left out", () => {
+  const months = ["2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01"]
+    .map((month) => ({ month }));
+  assert.deepEqual(fullMonths(months, "2026-07-22").map((m) => monthName(m.month)),
+    ["May 2026", "Jun 2026"]);
+  assert.deepEqual(fullMonths(months, null), []);
+});
+
+test("lab counts are added up in order", () => {
+  const row = (year, results, below, above) => ({ year, results, below, above });
+  assert.deepEqual(addUp([row(2025, 5, 1, 0), row(2024, 3, 0, 2), row(2025, 4, 0, 1)],
+    "year"), [row(2024, 3, 0, 2), row(2025, 9, 1, 1)]);
 });
 
 test("sorting keeps empty values last in both directions", () => {

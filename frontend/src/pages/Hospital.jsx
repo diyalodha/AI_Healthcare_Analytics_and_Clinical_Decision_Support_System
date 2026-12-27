@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Bars } from "../charts.jsx";
 import { Empty, Field, Loaded, Tile, useApi } from "../components.jsx";
 import { day, dayAndTime, sumBy } from "../format.js";
+import LabResults from "./LabResults.jsx";
+import Stays from "./Stays.jsx";
 
 const bars = (rows) => rows.map(([name, value]) => (
   { key: name, name: String(name), parts: [{ value, tone: "main" }] }));
@@ -45,9 +47,13 @@ function Admissions({ data }) {
               value={Math.round(10 * total(found, "days") / admissions) / 10} />
           </div>
           <div className="cards">
-            {!chosen.year && <Chart caption="Admissions by year" rows={years} />}
-            {!chosen.admission_type && (
-              <Chart caption="Admissions by type" rows={sumBy(found, "admission_type")} />
+            {!(chosen.year && chosen.admission_type) && (
+              <div className="stack">
+                {!chosen.year && <Chart caption="Admissions by year" rows={years} />}
+                {!chosen.admission_type && (
+                  <Chart caption="Admissions by type" rows={sumBy(found, "admission_type")} />
+                )}
+              </div>
             )}
             {!chosen.department && (
               <Chart caption="Admissions by department" rows={sumBy(found, "department")} />
@@ -71,6 +77,8 @@ export default function Hospital() {
     <Loaded from={totals}>{(data) => (
       <>
         <Admissions data={data} />
+        <Stays />
+        <LabResults />
         <section>
           <h2>Patients and diagnoses</h2>
           <div className="cards">

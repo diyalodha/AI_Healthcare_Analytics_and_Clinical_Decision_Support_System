@@ -1,17 +1,22 @@
-"""Admin portal: roles, doctors and the state of the system."""
+"""Admin portal: roles, patients, doctors and the state of the system."""
 
 import json
 import time
 from functools import lru_cache
+from typing import Annotated, Literal
 from uuid import UUID
 
 import mysql.connector
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from mysql.connector import errorcode
 
 from ..auth import AuditDep, UserManagerDep
-from ..dependencies import DatabaseDep, not_deleted
-from ..schemas import DoctorChange, DoctorDetail, Role, SystemStatus
+from ..dependencies import (
+    DatabaseDep, PageDep, not_deleted, order_by, starts_with,
+)
+from ..schemas import (
+    DirectoryPatient, DoctorChange, DoctorDetail, Page, Role, SystemStatus,
+)
 from .analytics import MODEL_DIR
 from .doctors import get_doctor
 from .risks import DISEASES
@@ -37,6 +42,43 @@ def list_roles(manager: UserManagerDep, db: DatabaseDep):
                   AND {not_deleted('u')}) AS users
         FROM roles r WHERE r.Role_Status = 'Active' ORDER BY r.Role_Name
         """)
+
+
+@router.get("/patient-directory", response_model=Page[DirectoryPatient])
+def patient_directory(
+    manager: UserManagerDep, db: DatabaseDep, audit: AuditDep,
+    paging: PageDep,
+    search: Annotated[
+        str | None,
+        Query(min_length=2, max_length=100,
+              description="Start of the first or last name"),
+    ] = None,
+    status: Literal["Active", "Inactive", "Deceased"] | None = None,
+    sort: Literal["name", "-name", "age", "-age", "city", "-city"] = "name",
+):
+    """Who is registered, without any medical or contact details."""
+    conditions, params = [not_deleted("p")], []
+    if search:
+        conditions.append("(p.Last_Name LIKE %s OR p.First_Name LIKE %s)")
+        params += [starts_with(search)] * 2
+    if status:
+        conditions.append("p.Status = %s")
+        params.append(status)
+    # The youngest were born last.
+    sort = {"age": "-born", "-age": "born"}.get(sort, sort)
+    audit.record("VIEW", "Patients", "Opened the patient directory", manager,
+                 table="patients")
+    return db.fetch_page(
+        """
+        p.Patient_ID AS patient_id, p.First_Name AS first_name,
+        p.Last_Name AS last_name, p.City AS city, p.Status AS status,
+        TIMESTAMPDIFF(YEAR, p.Date_of_Birth, CURDATE()) AS age
+        """,
+        f"patients p WHERE {' AND '.join(conditions)}",
+        order_by(sort, {"name": "p.Last_Name, p.First_Name",
+                        "born": "p.Date_of_Birth", "city": "p.City"},
+                 "p.Patient_ID"),
+        tuple(params), paging.page, paging.page_size)
 
 
 @router.patch("/doctors/{doctor_id}", response_model=DoctorDetail)

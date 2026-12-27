@@ -47,7 +47,11 @@ def list_departments(db: DatabaseDep):
                dep.Department_Type AS department_type,
                dep.Location AS location,
                dep.Floor_Number AS floor_number,
-               dep.Status AS status,
+               dep.Status AS status, dep.Capacity AS capacity,
+               dep.Extension_Number AS extension,
+               COALESCE(dep.Is_24x7, 0) AS open_all_day,
+               TIME_FORMAT(dep.Opening_Time, '%H:%i') AS opens,
+               TIME_FORMAT(dep.Closing_Time, '%H:%i') AS closes,
                (SELECT COUNT(*) FROM doctors d
                 WHERE d.Department_ID = dep.Department_ID
                   AND {not_deleted('d')}) AS doctors

@@ -72,7 +72,7 @@ code { font-size: .8rem; }
 .shortcuts a.active { background: var(--wash); }
 [class*="tint-"] .icon { color: var(--blue); }
 .tint-patients .icon, .tint-system .icon, .tint-audit .icon { color: var(--teal); }
-.tint-lab .icon, .tint-doctors .icon { color: var(--violet); }
+.tint-lab .icon, .tint-doctors .icon, .tint-departments .icon { color: var(--violet); }
 .tint-prescription .icon, .tint-reviews .icon { color: var(--rose); }
 .tint-roles .icon, .tint-analytics .icon { color: var(--amber); }
 button.round {
@@ -162,6 +162,7 @@ main.login { display: grid; grid-template-columns: 1.15fr 1fr; min-height: 100vh
 .narrow { width: 100%; max-width: 28rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
 .cards .card { margin: 0; }
+.stack { display: grid; gap: 1rem; }
 .wide-first { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: stretch; }
 .inset { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1rem; }
 .note { background: var(--wash); border-radius: 12px; padding: .7rem 1rem; overflow-wrap: anywhere; }
@@ -402,6 +403,16 @@ tbody tr:hover { background: var(--wash); }
 .pairs .plot { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 10rem; border-bottom: 1px solid var(--axis); }
 .pairs .bar { width: min(40%, 14px); min-height: 1px; border-radius: 4px 4px 0 0; }
 .pairs .value { font-size: .8rem; }
+.chart .months { display: flex; gap: 2px; height: 15rem; margin-bottom: 1.6rem; border-bottom: 1px solid var(--axis); background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 50%; }
+.chart .months li { position: relative; flex: 1; display: block; height: 100%; padding: 0; }
+.months .plot { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 100%; }
+.months .bar { width: min(42%, 16px); min-height: 1px; border-radius: 4px 4px 0 0; }
+.months .label { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: .25rem; font-size: .8rem; color: var(--ink-2); }
+.confusion { table-layout: fixed; border-spacing: 2px; border-collapse: separate; margin-bottom: .6rem; }
+.confusion th, .confusion td { border: 0; }
+.confusion td { background: color-mix(in srgb, var(--main) var(--part), var(--surface)); border-radius: 8px; }
+.confusion td strong { display: block; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.confusion td small { color: var(--ink); }
 .axes { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .75rem; }
 .scale { display: flex; flex-direction: column; justify-content: space-between; margin: -.6em 0; height: calc(15rem + 1.2em); text-align: right; font-size: .8rem; line-height: 1.2; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .area, .chart .columns {
@@ -482,6 +493,7 @@ summary { cursor: pointer; color: var(--accent); }
   .timeline .chip { grid-row: 1 / 4; align-self: start; }
   .reasons li, .scores li { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 3.5rem; }
   .bars li { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr); }
+  .months li:nth-child(even) .label { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }

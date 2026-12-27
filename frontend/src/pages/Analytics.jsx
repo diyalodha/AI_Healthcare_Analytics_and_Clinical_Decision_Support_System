@@ -1,9 +1,15 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 
-import { Bars, GroupChart, HonestyChart, ScoreChart } from "../charts.jsx";
-import { Field, Loaded, Table, Tile, useApi } from "../components.jsx";
-import { dayAndTime, LEVELS, number, percent, sentence } from "../format.js";
+import {
+  Bars, ConfusionChart, GroupChart, HonestyChart, ScoreChart,
+} from "../charts.jsx";
+import {
+  Empty, Field, Loaded, Table, Tile, useApi,
+} from "../components.jsx";
+import {
+  day, dayAndTime, LEVELS, number, percent, sentence,
+} from "../format.js";
 import Hospital from "./Hospital.jsx";
 
 const TONES = { High: "strong", Medium: "soft" };
@@ -73,6 +79,7 @@ function OneModel({ models }) {
       </div>
       <div className="cards">
         <div className="card"><HonestyChart model={model} /></div>
+        <div className="card"><ConfusionChart model={model} /></div>
         <div className="card"><GroupChart model={model} /></div>
       </div>
     </>
@@ -104,11 +111,61 @@ function Models({ data }) {
         threshold chosen to find about 75% of real cases. A Low estimate does
         not rule a disease out.
       </p>
+      <h3>All measures</h3>
+      <Table rows={models} rowKey={(m) => m.risk} columns={[
+        ["Risk", (m) => sentence(m.name)],
+        ["Trained on", (m) => day(m.trained_on), , (m) => m.trained_on],
+        ["AUC", (m) => m.auc.toFixed(3), "number", (m) => m.auc],
+        ["F1", (m) => m.f1.toFixed(3), "number", (m) => m.f1],
+        ["Specificity", (m) => percent(m.specificity_percent), "number", (m) => m.specificity_percent],
+        ["Accuracy", (m) => percent(m.accuracy_percent), "number", (m) => m.accuracy_percent],
+        ["Accuracy of always “no”", (m) => percent(m.accuracy_if_always_no_percent),
+          "number", (m) => m.accuracy_if_always_no_percent],
+      ]} />
+      <p className="muted">
+        Accuracy alone misleads here: because most people do not have a
+        disease, always answering “no” can be right more often, but it would
+        find nobody. AUC and the cases found say more.
+      </p>
     </>
   );
 }
 
+/** When the models last ran, and what doctors answered. */
+function Activity({ data }) {
+  const answered = data.answers.filter((a) => a.agreed + a.disagreed);
+  return (
+    <div className="cards">
+      <div className="card">
+        <h3>Latest estimates</h3>
+        <dl className="facts">
+          {data.runs.map((run) => (
+            <div key={run.estimates + run.version}>
+              <dt>{run.estimates === "diseases" ? "Disease risks" : "Readmission"}, {run.version}</dt>
+              <dd>{number(run.patients)} patients on {day(run.latest)}</dd>
+            </div>
+          ))}
+        </dl>
+        {!data.runs.length && <Empty>No estimates have been made yet.</Empty>}
+      </div>
+      <div className="card">
+        {answered.length ? (
+          <Bars caption="Answers of doctors" legend={[["Agreed", "strong"], ["Disagreed", "soft"]]}
+            rows={answered.map((a) => ({
+              key: a.risk, name: sentence(a.name),
+              parts: [{ name: "agreed", value: a.agreed, tone: "strong" },
+                { name: "disagreed", value: a.disagreed, tone: "soft" }],
+            }))} />
+        ) : (
+          <><h3>Answers of doctors</h3><Empty>No doctor has reviewed a result yet.</Empty></>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AiModels() {
+  const activity = useApi("/analytics/predictions");
   const totals = useApi("/analytics/totals");
   const models = useApi("/analytics/models");
   return (
@@ -116,6 +173,7 @@ function AiModels() {
       <section>
         <h2>Results in this system</h2>
         <Loaded from={totals}>{(data) => <Totals data={data} />}</Loaded>
+        <Loaded from={activity}>{(data) => <Activity data={data} />}</Loaded>
       </section>
       <section>
         <h2>The models</h2>

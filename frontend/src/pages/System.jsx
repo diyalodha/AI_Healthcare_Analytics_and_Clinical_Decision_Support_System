@@ -8,6 +8,7 @@ export default function System() {
       <h1>System</h1>
       <Loaded from={system}>{(data) => {
         const missing = data.models.filter((m) => !m.file_present).length;
+        const empty = data.tables.filter((t) => !t.records);
         return (
           <>
             <div className="tiles">
@@ -39,10 +40,22 @@ export default function System() {
               MySQL estimates the number of records.
             </p>
             <Table rows={data.tables} rowKey={(t) => t.name} columns={[
-              ["Table", (t) => <code>{t.name}</code>],
-              ["Records, about", (t) => number(t.records), "number"],
-              ["Size in MB", (t) => number(Math.round(t.megabytes)), "number"],
+              ["Table", (t) => <code>{t.name}</code>, , (t) => t.name],
+              ["Records, about", (t) => number(t.records), "number", (t) => t.records],
+              ["Size in MB", (t) => number(Math.round(t.megabytes)), "number", (t) => t.megabytes],
             ]} />
+            {empty.length > 0 && (
+              <p className="muted">
+                {empty.length} tables have no records yet. They fill up when
+                people use the website, for example when a doctor reviews a
+                result or plans a follow-up.
+              </p>
+            )}
+            <h2>Data imports</h2>
+            <p>
+              Not available: the import scripts do not save in the database
+              when they ran or how many records they loaded.
+            </p>
           </>
         );
       }}</Loaded>

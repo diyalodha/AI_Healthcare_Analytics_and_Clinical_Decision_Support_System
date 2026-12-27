@@ -5,6 +5,8 @@ const PATHS = {
   patients: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5a6.5 6.5 0 0 1 3.5 5.5",
   users: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0",
   doctors: "M8 4h8v4h4v8h-4v4H8v-4H4V8h4zM12 9v6M9 12h6",
+  departments: "M5 21V4h10v17M15 9h4v12M3 21h18M8 8h.5M11.5 8h.5M8 12h.5M11.5 12h.5M8 16h.5M11.5 16h.5",
+  directory: "M6 3h13v18H6zM3.5 7H6M3.5 12H6M3.5 17H6M12.5 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 16.5a3.5 3.5 0 0 1 7 0",
   roles: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
   system: "M4 5h16v6H4zM4 13h16v6H4zM7 8h.5M7 16h.5M11 8h6M11 16h6",
   audit: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7",

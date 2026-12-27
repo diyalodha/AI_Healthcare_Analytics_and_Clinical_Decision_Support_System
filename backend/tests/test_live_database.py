@@ -260,6 +260,33 @@ def test_hospital_totals(client):
     assert names and len(names) == len(set(names))
 
 
+def test_stays_and_lab_totals(client):
+    db = get_database()
+    stays = client.get("/api/v1/analytics/stays").json()
+    admissions = db.fetch_one("SELECT COUNT(*) AS n FROM admissions")["n"]
+    assert sum(m["admissions"] for m in stays["months"]) == admissions
+    month = stays["months"][len(stays["months"]) // 2]
+    assert month["discharges"] == db.fetch_one(
+        "SELECT COUNT(*) AS n FROM admissions "
+        "WHERE Actual_Discharge_Date >= %s "
+        "AND Actual_Discharge_Date < %s + INTERVAL 1 MONTH",
+        (month["month"], month["month"]))["n"]
+
+    started = time.perf_counter()
+    response = client.get("/api/v1/analytics/lab")
+    seconds = time.perf_counter() - started
+    assert response.status_code == 200, response.text
+    counts = response.json()["counts"]
+    # Counted in parts, so no part may be missing or counted twice.
+    listed = client.get("/api/v1/lab-tests").json()
+    assert {t["name"]: t["results"] for t in listed if t["results"]} == {
+        name: sum(c["results"] for c in counts if c["test"] == name)
+        for name in {c["test"] for c in counts}}
+    assert 0 < sum(c["below"] + c["above"] for c in counts) < sum(
+        c["results"] for c in counts)
+    assert seconds < 30, f"took {seconds:.1f} seconds"
+
+
 def test_account_cannot_write():
     with pytest.raises(mysql.connector.Error) as caught:
         # Matches no rows, so it is harmless even if it were allowed.

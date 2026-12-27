@@ -27,6 +27,8 @@ Authorization: Bearer <token>
 | Nurse | All patients | All patients | No | No |
 | Data Analyst | No | No | No | No |
 
+An admin can list the registered patients with name, age, city and status only.
+
 Every role can see the analytics, which contain only totals and model results.
 
 A doctor's own patients are those the doctor has admitted, diagnosed or prescribed for.
@@ -62,7 +64,10 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/patients/{patient_id}/follow-ups` | Planned follow-ups | Doctor, Nurse |
 | POST | `/patients/{patient_id}/follow-ups` | Plan a follow-up | Doctor |
 | GET | `/analytics/totals` | Patients by age, and Medium and High results by risk; counted again after ten minutes | Logged in |
-| GET | `/analytics/models` | Test results of each model, also by estimated risk, sex and age | Logged in |
+| GET | `/analytics/models` | Test results of each model, with its confusion matrix, and by estimated risk, sex and age | Logged in |
+| GET | `/analytics/predictions` | When the models last ran, for how many patients, and how often doctors agreed | Logged in |
+| GET | `/analytics/stays` | Admissions and discharges by month, and length of stay; counted again after ten minutes | Logged in |
+| GET | `/analytics/lab` | Lab results below and above their normal range, by test and year; counted again after ten minutes | Logged in |
 | GET | `/analytics/hospital` | Admissions by year, department and type, patients by gender, and common diagnoses; counted again after ten minutes | Logged in |
 | GET | `/departments` | Departments | Logged in |
 | GET | `/doctors` | List doctors; filter by `search`, `specialization`, `department_id`; `sort` by `name`, `specialization` or `department` | Logged in |
@@ -74,6 +79,7 @@ All paths except `/health` start with `/api/v1`.
 | PATCH | `/users/{user_id}/status` | Activate or deactivate an account | Admin |
 | POST | `/users/{user_id}/reset-password` | Set a temporary password | Admin |
 | PATCH | `/doctors/{doctor_id}` | Change the department, availability or status of a doctor | Admin |
+| GET | `/patient-directory` | Name, age, city and status of patients, without medical or contact details; `search`, `status`, `sort` | Admin |
 | GET | `/roles` | What each role may do | Admin |
 | GET | `/system` | Database, table sizes and model files | Admin |
 | GET | `/audit-log` | Audit log; filter by `username`, `record_id`, `action_type`, `from` and `to` | Admin |

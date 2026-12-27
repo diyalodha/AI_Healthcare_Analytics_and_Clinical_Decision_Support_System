@@ -153,6 +153,7 @@ def test_only_admins_manage_users(client_with, role):
     for method, path in (
         ("GET", "/users"), ("GET", "/users/summary"), ("POST", "/users"),
         ("GET", "/audit-log"), ("GET", "/roles"), ("GET", "/system"),
+        ("GET", "/patient-directory"),
         ("PATCH", f"/doctors/{PATIENT}"),
         ("PATCH", f"/users/{PATIENT}"),
         ("PATCH", f"/users/{PATIENT}/status"),
@@ -207,6 +208,17 @@ def test_every_role_sees_totals_and_model_results(client_with, role):
     models = client.get("/api/v1/analytics/models").json()
     assert len(models) == 8
     assert all(m["auc_low"] < m["auc"] < m["auc_high"] for m in models)
+    for m in models:
+        c = m["confusion"]
+        assert sum(c.values()) == m["test_records"]
+        # The published measures follow from the four counts.
+        found = c["true_positive"]
+        errors = c["false_positive"] + c["false_negative"]
+        assert m["f1"] == pytest.approx(2 * found / (2 * found + errors))
+        assert m["accuracy_percent"] == pytest.approx(
+            100 * (found + c["true_negative"]) / m["test_records"])
+    for path in ("stays", "lab", "predictions"):
+        assert client.get(f"/api/v1/analytics/{path}").status_code == 200
 
 
 def test_website_never_answers_for_the_api(tmp_path):
