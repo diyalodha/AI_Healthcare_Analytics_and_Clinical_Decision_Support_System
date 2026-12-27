@@ -42,7 +42,9 @@ def fill(connection) -> None:
 
     departments = [
         add("departments", "Department_ID", Department_Name=name,
-            Department_Code=name[:4].upper(), Department_Type="Clinical")
+            Department_Code=name[:4].upper(), Department_Type="Clinical",
+            Is_24x7=name == "Emergency",
+            Opening_Time="08:00", Closing_Time="20:00")
         for name in ("Medicine", "Surgery", "Emergency")]
     names = [BUSY_DOCTOR] + [
         (pick.choice(FIRST_NAMES), pick.choice(LAST_NAMES))
@@ -67,6 +69,9 @@ def fill(connection) -> None:
                    Medication_Name="Testmedicine")
     test = add("lab_tests", "Lab_Test_ID", Test_Code="GLU",
                Test_Name="Blood glucose")
+    insurer = add("insurance_providers", "Insurance_ID",
+                  Provider_Code="T1", Provider_Name="Test Insurance",
+                  Insurance_Type="Private")
 
     for number in range(PATIENTS):
         # One in three belongs to the busy doctor.
@@ -81,7 +86,23 @@ def fill(connection) -> None:
             Registration_Date=now.date(),
             BMI=None if number % 40 == 39 else round(pick.uniform(18, 42), 2),
             Smoking_Status=pick.choice(["Never", "Former", "Current"]),
-            City="Testville")
+            City="Testville", Phone=f"000-{number:04}",
+            Emergency_Contact_Name="Test Relative",
+            Emergency_Contact_Number="000-1111",
+            Emergency_Contact_Relationship="Sister")
+        if number % 4 == 0:
+            add("patient_allergies", "Allergy_Record_ID", Patient_ID=patient,
+                Allergy_Name="Penicillin", Allergy_Category="Drug",
+                Allergy_Severity="Severe", Reaction="Rash")
+        add("vaccination_history", "Vaccination_Record_ID",
+            Patient_ID=patient, Vaccine_Name="Influenza vaccine",
+            Vaccine_Category="Influenza", Dose_Number=1,
+            Vaccination_Date=now.date() - timedelta(days=100))
+        add("patient_insurance_map", "Patient_Insurance_ID",
+            Patient_ID=patient, Insurance_ID=insurer,
+            Policy_Number=f"TI{number}",
+            Policy_Start_Date=now.date() - timedelta(days=100),
+            Policy_End_Date=now.date() + timedelta(days=265))
         ill = 4 if number < 30 else pick.randint(0, 2)
         codes = pick.sample(list(DISEASES), ill if years >= 18 else 0)
         for code in codes:
@@ -105,13 +126,20 @@ def fill(connection) -> None:
         # Several stays within a year give a higher readmission risk.
         for stay in range(number % 5 if {"E10", "E11"} & set(codes) else 0):
             start = now - timedelta(days=40 + 50 * stay)
-            add("admissions", "Admission_ID", Patient_ID=patient,
+            admission = add(
+                "admissions", "Admission_ID", Patient_ID=patient,
                 Department_ID=pick.choice(departments),
                 Admitting_Doctor_ID=doctor,
                 Admission_Number=f"TA{count('admissions')}",
                 Admission_Date=start, Admission_Type="Emergency",
                 Actual_Discharge_Date=(start + timedelta(days=9)).date(),
                 Length_of_Stay=9, Current_Status="Discharged")
+            add("discharge_summary", "Discharge_ID", Admission_ID=admission,
+                Patient_ID=patient, Doctor_ID=doctor,
+                Discharge_Number=f"TS{count('discharge_summary')}",
+                Discharge_Date=(start + timedelta(days=9)).date(),
+                Final_Diagnosis="Test diagnosis", Discharge_Status="Improved",
+                AI_Recommendation="synthetic example")
         for back in range(3):
             when = now - timedelta(days=back * 30 + 1)
             add("lab_results", "Lab_Result_ID", Patient_ID=patient,
@@ -122,11 +150,17 @@ def fill(connection) -> None:
                 Recorded_DateTime=when, Heart_Rate_BPM=pick.randint(55, 110),
                 Blood_Pressure_Systolic=pick.randint(105, 165),
                 Blood_Pressure_Diastolic=pick.randint(60, 95))
-        # Stands for the synthetic predictions that must never be shown.
+        # Stand for the synthetic texts that must never be shown.
+        add("clinical_notes", "Clinical_Note_ID", Patient_ID=patient,
+            Doctor_ID=doctor, Note_Number=f"SYN-{number}",
+            Note_Type="General", Clinical_Note="synthetic example")
         session = add(
             "prediction_sessions", "Prediction_Session_ID",
             Patient_ID=patient, Prediction_Number=f"SYN-{number}",
             Prediction_Type="Disease Risk", Model_Name="synthetic example")
+        add("clinical_decision_recommendations", "Recommendation_ID",
+            Patient_ID=patient, Prediction_Session_ID=session,
+            Recommended_Action="synthetic example")
         add("explainable_ai_results", "XAI_Result_ID",
             Prediction_Session_ID=session, Patient_ID=patient,
             Prediction_Number=f"SYN-{number}",

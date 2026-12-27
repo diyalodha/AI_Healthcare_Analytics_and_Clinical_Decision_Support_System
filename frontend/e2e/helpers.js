@@ -89,7 +89,7 @@ export const getToken = async (username, password) => (await api(
 
 let created = 0;
 /** Create an account that still has its temporary password. */
-export async function newUser(role) {
+export async function newUser(role, patient) {
   const token = await getToken(ADMIN, ADMIN_PASSWORD);
   const username = `e2e-${process.pid}-${created += 1}`;
   const doctor = role === "Doctor"
@@ -97,7 +97,7 @@ export async function newUser(role) {
     : null;
   await api("/users", { token, body: {
     username, full_name: `Test ${role}`, role, doctor_id: doctor,
-    temporary_password: TEMPORARY,
+    temporary_password: TEMPORARY, patient_id: patient ?? null,
   } });
   return username;
 }
@@ -119,6 +119,13 @@ export const dashboard = (page) => heading(page, /dashboard$/i);
 export const heading = (page, name) =>
   page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
 
+/** Log in for the first time and arrive at the dashboard. */
+export async function start(page, username) {
+  await logIn(page, username, TEMPORARY);
+  await replacePassword(page);
+  await dashboard(page);
+}
+
 let shots = 0;
 /** Wait until nothing is loading, then check the page for barriers.
  * Set E2E_SHOTS to a folder to also save a picture of each page. */
@@ -127,7 +134,7 @@ export async function checkPage(page) {
     && ![...document.querySelectorAll("[role=status]")]
       .some((e) => e.textContent.startsWith("Loading")));
   if (process.env.E2E_SHOTS) {
-    const name = await page.locator("h1").first().innerText();
+    const name = (await page.locator("h1").first().innerText()).replace(/\W+/g, " ");
     await page.screenshot({ fullPage: true, path:
       `${process.env.E2E_SHOTS}/${process.pid}-${shots += 1}-${name}.png` });
   }

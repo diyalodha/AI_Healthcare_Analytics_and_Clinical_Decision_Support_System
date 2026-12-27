@@ -243,7 +243,7 @@ npm.cmd run build
 
 The API then serves it at http://127.0.0.1:8000 (restart the API after the first build). While changing the website, `npm.cmd run dev` shows changes at once at http://localhost:5173; the API must be running too. `npm.cmd test` runs the website's tests.
 
-To test the whole system on a temporary database with made-up patients, including the website in Chrome and many users at once (about two minutes, no password needed):
+To test the whole system on a temporary database with made-up patients, including the website in Chrome and many users at once (about six minutes, no password needed):
 
 ```powershell
 .venv\Scripts\python.exe -m backend.tests.run_all
@@ -280,7 +280,7 @@ The repository includes:
 
 - Clinical decision support in the API: risk estimates with reasons, doctors' reviews and follow-ups. See `documentation/API_Documentation.md`.
 
-- A React website for doctors, nurses, admins and data analysts: a dashboard for each role, reviews, patient records, risk charts with reasons, a body map, a what-if lab, timelines, trends, alerts, lab and pharmacy overviews, light and dark themes, user management, audit log and analytics.
+- A React website for patients, doctors, nurses, admins and data analysts: a dashboard for each role, reviews, patient records, risk charts with reasons, a body map, a what-if lab, timelines, trends, an AI decision support centre, diagnoses, prescriptions, notes, appointments, notifications, printable health reports, alerts, lab and pharmacy overviews, light and dark themes, user management, audit log and analytics.
 
 - Automated tests of the database, API and website, and a security review. See `documentation/Testing_Report.md`.
 

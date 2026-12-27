@@ -15,10 +15,13 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from ..auth import AuditDep, PatientViewerDep, RiskReviewerDep, risk_viewer
+from ..auth import (
+    AuditDep, CurrentUserDep, PatientViewerDep, RiskReviewerDep, risk_viewer,
+)
 from ..dependencies import (
     DatabaseDep, PageDep, PatientIdDep, not_deleted, own_patients,
 )
+from ..notify import tell_patient
 from ..schemas import (
     DiseaseKey, FollowUp, NewFollowUp, Page, PatientRisks, Review,
     ReviewList, ReviewSaved, RiskEstimate, RiskKey, UpcomingFollowUp,
@@ -99,16 +102,37 @@ READMISSION_RESULTS = f"""
 # Risk estimates
 # ------------------------------------------------------------
 
-def as_estimate(row: dict) -> dict:
+# How a review with another level is saved, for diseases and readmission.
+# The level itself is in ai_feedback.
+MODIFIED = ("Reviewed", "Needs Review")
+
+
+def doctor_levels(db, patient_id: str) -> dict:
+    """The levels that doctors chose instead of the model's."""
+    return {(row["session_id"], row["name"] or READMISSION): row["level"]
+            for row in db.fetch_all(
+                """
+                SELECT f.Prediction_Session_ID AS session_id,
+                       f.Predicted_Disease AS name,
+                       f.Doctor_Recommendation AS level
+                FROM ai_feedback f
+                WHERE f.Patient_ID = %s
+                  AND f.Feedback_Category = 'Partially Accurate'
+                """, (patient_id,))}
+
+
+def as_estimate(row: dict, levels: dict) -> dict:
     """A saved result with its reasons."""
     risk, name = risk_name(row["code"])
+    status = row["review_status"]
     return {
         "risk": risk, "name": name, "risk_percent": row["risk_percent"],
         "level": row["level"], "result_id": row["result_id"],
         "reasons": {"explanation": row["explanation"],
                     "contributions": json.loads(row["contributions"])},
-        "review_status": row["review_status"],
+        "review_status": "Modified" if status in MODIFIED else status,
         "review_comments": row["review_comments"],
+        "doctor_level": levels.get((row["session_id"], name)),
     }
 
 
@@ -129,8 +153,10 @@ def disease_estimates(db, patient_id: str) -> dict | None:
     if not session:
         return None
     # The session lists every estimate; reasons are in separate rows.
+    levels = doctor_levels(db, patient_id)
     detailed = {
-        as_estimate(row)["risk"]: as_estimate(row) for row in db.fetch_all(
+        risk_name(row["code"])[0]: as_estimate(row, levels)
+        for row in db.fetch_all(
             f"{DISEASE_RESULTS} AND r.Patient_ID = %s", (patient_id,))}
     estimates = []
     for entry in session.pop("result").split("; "):
@@ -146,6 +172,10 @@ def disease_estimates(db, patient_id: str) -> dict | None:
             dependencies=CAN_VIEW)
 def patient_risks(patient_id: PatientIdDep, db: DatabaseDep):
     """Every current estimate for a patient, with reasons unless Low."""
+    return current_risks(db, patient_id)
+
+
+def current_risks(db, patient_id: str) -> dict:
     stay = db.fetch_one(
         f"{READMISSION_RESULTS} AND r.Patient_ID = %s "
         "ORDER BY r.Prediction_Date DESC, r.XAI_Result_ID LIMIT 1",
@@ -156,7 +186,8 @@ def patient_risks(patient_id: PatientIdDep, db: DatabaseDep):
         "readmission": stay and {
             "model": f"{stay['model']}_{stay['model_version']}",
             "estimated_at": stay["estimated_at"],
-            "estimates": [as_estimate(stay)]},
+            "estimates": [as_estimate(
+                stay, doctor_levels(db, patient_id))]},
     }
 
 
@@ -353,11 +384,16 @@ def own_result(db, user, audit, result_id: str) -> dict:
 @router.post("/risk-reviews/{result_id}", response_model=ReviewSaved)
 def review_result(result_id: UUID, body: Review, user: RiskReviewerDep,
                   db: DatabaseDep, audit: AuditDep):
-    """Approve or reject a result once. This never adds a diagnosis."""
+    """Approve, change or reject a result once. The estimate itself stays
+    as it is, and this never adds a diagnosis."""
     row = own_result(db, user, audit, str(result_id))
     if row["level"] == "Low":
         raise HTTPException(422, "Low results need no review.")
+    if body.level == row["level"]:
+        raise HTTPException(422, "Choose another level, or approve.")
     disease, name = row["code"] is not None, risk_name(row["code"])[1]
+    modified = body.decision == "Modified"
+    saved = MODIFIED[not disease] if modified else body.decision
     by, session = user.username[:50], row["session_id"]
 
     with db.transaction() as cursor:
@@ -374,7 +410,7 @@ def review_result(result_id: UUID, body: Review, user: RiskReviewerDep,
                 "Updated_By = %s, Record_Version = Record_Version + 1 "
                 "WHERE Risk_Prediction_ID = %s "
                 "AND Doctor_Review_Status = 'Pending'",
-                (body.decision, body.comments, by, row["result_id"]))
+                (saved, body.comments, by, row["result_id"]))
         else:
             cursor.execute(
                 "UPDATE explainable_ai_results "
@@ -383,7 +419,7 @@ def review_result(result_id: UUID, body: Review, user: RiskReviewerDep,
                 "Record_Version = Record_Version + 1 "
                 "WHERE XAI_Result_ID = %s "
                 "AND Doctor_Approval_Status = 'Pending'",
-                (body.decision, body.comments, user.full_name[:100], by,
+                (saved, body.comments, user.full_name[:100], by,
                  row["result_id"]))
         if cursor.rowcount != 1:
             raise HTTPException(409, "This result was already reviewed.")
@@ -407,14 +443,15 @@ def review_result(result_id: UUID, body: Review, user: RiskReviewerDep,
                 "Review_Date = NOW(), Updated_By = %s, "
                 "Record_Version = Record_Version + 1 "
                 "WHERE XAI_Result_ID = %s",
-                (body.decision, body.comments, user.full_name[:100], by,
+                (saved, body.comments, user.full_name[:100], by,
                  row["result_id"]))
             cursor.execute(
                 "UPDATE patient_prediction_sessions_map "
                 "SET Prediction_Status = %s, Doctor_Feedback = %s, "
                 "Doctor_Reviewed = 1, Review_Date = NOW() "
                 "WHERE Prediction_Session_ID = %s",
-                (body.decision, body.comments, session))
+                ("Reviewed" if modified else body.decision, body.comments,
+                 session))
 
         # Unknown answers are saved as NULL, not as the table's defaults.
         cursor.execute(
@@ -423,19 +460,27 @@ def review_result(result_id: UUID, body: Review, user: RiskReviewerDep,
                 AI_Feedback_ID, Patient_ID, Doctor_ID, Prediction_Session_ID,
                 AI_Model_Name, Model_Version, Prediction_Type,
                 Predicted_Disease, Predicted_Result, Prediction_Correct,
-                Feedback_Category, Feedback_Comments, Retraining_Required,
-                Explainability_Satisfactory, Bias_Detected, Reviewed_On,
-                Created_By
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NULL, %s, %s,
-                      NULL, %s, NULL, NOW(), %s)
+                Feedback_Category, Feedback_Comments, Doctor_Recommendation,
+                Retraining_Required, Explainability_Satisfactory,
+                Bias_Detected, Reviewed_On, Data_Source, Created_By
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NULL, %s, %s, %s,
+                      NULL, %s, NULL, NOW(), 'Hospital_Records', %s)
             """,
             (str(uuid4()), row["patient_id"], user.doctor_id, session,
              row["model"], row["model_version"],
              "Disease Risk" if disease else "Readmission Risk",
              name if disease else None,
              f"{row['level']} risk of {name} ({row['risk_percent']}%)",
-             "Accurate" if body.decision == "Approved" else "Incorrect",
-             body.comments, body.explanation_helpful, by))
+             {"Approved": "Accurate", "Modified": "Partially Accurate",
+              "Rejected": "Incorrect"}[body.decision],
+             body.comments, body.level, body.explanation_helpful, by))
+        if body.decision != "Rejected":
+            tell_patient(
+                cursor, row["patient_id"], user, "AI Alert",
+                "New health insight",
+                f"Dr. {user.full_name} reviewed an estimate about your "
+                "health. It is not a diagnosis.",
+                "/insights", row["result_id"])
         audit.record(
             "UPDATE", "Risks", f"{body.decision} estimated risk of {name}",
             user, table=("disease_risk_predictions" if disease
@@ -455,6 +500,8 @@ FOLLOW_UP_COLUMNS = """
     f.Followup_Type AS followup_type, f.Care_Purpose AS purpose,
     f.Patient_Instructions AS patient_instructions,
     f.Followup_Status AS status, f.AI_Risk_Level AS risk_level,
+    f.Outcome AS outcome,
+    IF(f.Followup_Status = 'Scheduled', NULL, f.Symptoms_Status) AS symptoms,
     f.Doctor_ID AS doctor_id, f.Created_At AS created_at,
     CONCAT(doc.First_Name, ' ', doc.Last_Name) AS doctor_name
 """
@@ -489,14 +536,19 @@ def upcoming_follow_ups(user: PatientViewerDep, db: DatabaseDep,
 
 @router.get("/patients/{patient_id}/follow-ups",
             response_model=Page[FollowUp])
-def list_follow_ups(patient_id: PatientIdDep, db: DatabaseDep,
-                    paging: PageDep):
-    return db.fetch_page(
+def list_follow_ups(patient_id: PatientIdDep, user: CurrentUserDep,
+                    db: DatabaseDep, paging: PageDep):
+    found = db.fetch_page(
         FOLLOW_UP_COLUMNS,
         f"{FOLLOW_UP_SOURCE} WHERE f.Patient_ID = %s "
         f"AND {not_deleted('f')}",
         "f.Planned_Followup_Date DESC, f.Care_Followup_Map_ID",
         (patient_id,), paging.page, paging.page_size)
+    if user.patient_id:
+        # An estimate reaches patients only after a doctor's review.
+        for row in found["items"]:
+            row.update(risk_level=None, outcome=None)
+    return found
 
 
 @router.post("/patients/{patient_id}/follow-ups", response_model=FollowUp,
@@ -520,8 +572,9 @@ def plan_follow_up(patient_id: PatientIdDep, body: NewFollowUp,
                 Prediction_Session_ID, Followup_Number,
                 Planned_Followup_Date, Followup_Type, Care_Purpose,
                 Patient_Instructions, AI_Risk_Level, Readmission_Risk,
-                Created_By
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                Data_Source, Created_By
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                      'Hospital_Records', %s)
             """,
             (followup_id, patient_id, user.doctor_id,
              result.get("disease_id"), result.get("session_id"),
@@ -531,6 +584,11 @@ def plan_follow_up(patient_id: PatientIdDep, body: NewFollowUp,
              result["risk_percent"] if result and result["code"] is None
              else None,
              user.username[:50]))
+        tell_patient(
+            cursor, patient_id, user, "Appointment", "New follow-up",
+            f"Dr. {user.full_name} planned a follow-up for "
+            f"{body.planned_date:%d %b %Y}.",
+            "/record?tab=follow-ups", followup_id)
         audit.record("INSERT", "Follow-ups", "Planned a follow-up", user,
                      table="patient_care_followup_map",
                      record_id=followup_id, cursor=cursor)

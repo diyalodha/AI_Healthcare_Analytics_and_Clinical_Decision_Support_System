@@ -9,16 +9,19 @@ would otherwise be readable in transit.
 """
 
 import logging
+from contextlib import asynccontextmanager
+from threading import Thread
 
 import mysql.connector
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from mysql.connector import errorcode
 
-from .auth import current_user
+from .auth import current_user, staff
 from .database import DatabaseBusy
 from .routers import (
-    admin, analytics, auth, doctors, health, hospital, patients, risks,
-    users,
+    admin, analytics, appointments, auth, care, decisions, doctors, health,
+    hospital, me, patients, risks, users,
 )
 from .security import LoginNotConfigured
 from .website import add_website
@@ -26,9 +29,24 @@ from .website import add_website
 
 logger = logging.getLogger(__name__)
 
+def load_models() -> None:
+    """Load the models early; the first user would wait for them instead."""
+    try:
+        risks.scoring_tools()
+    except Exception:  # The pages that need them say so.
+        logger.warning("The models were not loaded at the start.")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    Thread(target=load_models, daemon=True).start()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Healthcare AI Analytics API",
-    version="0.4.0",
+    version="0.5.0",
     description=(
         "Access to synthetic healthcare data. For academic "
         "demonstration only; not for clinical use."
@@ -39,10 +57,15 @@ app.include_router(health.router)
 app.include_router(auth.router, prefix="/api/v1")
 
 # Everything below needs a login; some routes also check the role.
-for router in (admin.router, hospital.router, patients.router, risks.router,
-               doctors.router, analytics.router, users.router):
+for router in (admin.router, patients.router, care.router, risks.router,
+               decisions.router, appointments.router, me.router,
+               users.router):
     app.include_router(
         router, prefix="/api/v1", dependencies=[Depends(current_user)]
+    )
+for router in (hospital.router, doctors.router, analytics.router):
+    app.include_router(
+        router, prefix="/api/v1", dependencies=[Depends(staff)]
     )
 
 
@@ -60,6 +83,11 @@ async def do_not_store(request: Request, call_next):
 def database_error(request: Request, error: Exception) -> JSONResponse:
     # Details go to the server log only, never to the caller.
     logger.error("Database error on %s", request.url.path, exc_info=error)
+    if getattr(error, "errno", None) in (
+            errorcode.ER_TABLEACCESS_DENIED_ERROR,
+            errorcode.ER_COLUMNACCESS_DENIED_ERROR):
+        return JSONResponse(
+            {"detail": "Not available yet: run backend.setup_portals."}, 503)
     return JSONResponse(
         {"detail": "The database is temporarily unavailable."}, 503
     )

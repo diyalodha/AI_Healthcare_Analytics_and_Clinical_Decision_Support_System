@@ -10,7 +10,7 @@ import mysql.connector
 from fastapi import APIRouter, HTTPException, Query
 from mysql.connector import errorcode
 
-from ..auth import AuditDep, UserManagerDep
+from ..auth import AuditDep, SettingsDep, UserManagerDep
 from ..dependencies import (
     DatabaseDep, PageDep, not_deleted, order_by, starts_with,
 )
@@ -142,7 +142,8 @@ def read_models() -> list[dict]:
 
 
 @router.get("/system", response_model=SystemStatus)
-def system_status(manager: UserManagerDep, db: DatabaseDep):
+def system_status(manager: UserManagerDep, db: DatabaseDep,
+                  settings: SettingsDep):
     """The database, its tables and the model files in use."""
     started = time.perf_counter()
     version = db.fetch_one("SELECT VERSION() AS version")["version"]
@@ -159,4 +160,4 @@ def system_status(manager: UserManagerDep, db: DatabaseDep):
     except OSError:
         models = []
     return {"database_version": version, "database_answer_ms": answer_ms,
-            "tables": tables, "models": models}
+            "tables": tables, "models": models, "settings": settings}

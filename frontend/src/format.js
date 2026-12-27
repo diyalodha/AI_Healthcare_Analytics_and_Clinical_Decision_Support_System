@@ -36,6 +36,12 @@ export function dayAndTime(value) {
   return `${day(value)}, ${time}`;
 }
 
+/** Today as the API writes it, in this computer's time zone. */
+export function today(now = new Date()) {
+  const two = (value) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+}
+
 export function age(born, today = new Date()) {
   const [year, month, date] = born.split("-").map(Number);
   const before = today.getMonth() + 1 < month
@@ -96,6 +102,85 @@ export function outsideRange({
   if (typeof value !== "number") return "";
   if (typeof low === "number" && value < low) return "Below";
   return typeof high === "number" && value > high ? "Above" : "";
+}
+
+// Adults at rest. Blood sugar is left out, because its normal range depends
+// on whether the person has eaten, which is not recorded.
+export const VITALS = {
+  source: "https://medlineplus.gov/ency/article/002341.htm",
+  oxygenSource: "https://medlineplus.gov/lab-tests/pulse-oximetry/",
+  ranges: {
+    blood_pressure_systolic: [90, 120], blood_pressure_diastolic: [60, 80],
+    heart_rate_bpm: [60, 100], respiratory_rate: [12, 18],
+    temperature_c: [36.5, 37.3], oxygen_saturation: [95, 100],
+  },
+};
+
+/** "Normal", "Above", "Below" or "Outside" (both); "" if not known. "Check"
+ * if the lower blood pressure is not below the upper one, which cannot be. */
+export function vitalNote(record, keys) {
+  const notes = keys.map((key) => {
+    const range = VITALS.ranges[key];
+    if (!range || typeof record[key] !== "number") return "";
+    if (record[key] < range[0]) return "Below";
+    return record[key] > range[1] ? "Above" : "Normal";
+  });
+  if (notes.includes("")) return "";
+  if (keys.includes("blood_pressure_diastolic")
+    && record.blood_pressure_diastolic >= record.blood_pressure_systolic) return "Check";
+  const outside = new Set(notes.filter((note) => note !== "Normal"));
+  if (!outside.size) return "Normal";
+  return outside.size === 1 ? [...outside][0] : "Outside";
+}
+
+/** The newest result of each test, those outside their range first. */
+export function latestTests(results) {
+  const newest = new Map();
+  for (const r of results) {
+    if (typeof r.numeric_result_value !== "number") continue;
+    const old = newest.get(r.test_name);
+    if (!old || r.test_date > old.test_date) newest.set(r.test_name, r);
+  }
+  return [...newest.values()].sort((a, b) =>
+    Boolean(outsideRange(b)) - Boolean(outsideRange(a))
+      || a.test_name.localeCompare(b.test_name));
+}
+
+/** The day after a number of days, both as "2026-12-27". */
+export function plusDays(from, days) {
+  const [year, month, date] = from.slice(0, 10).split("-").map(Number);
+  return today(new Date(year, month - 1, date + days));
+}
+
+/** Medicines whose planned days are not over, from active prescriptions. */
+export const currentMedicines = (prescriptions, now = today()) =>
+  prescriptions.filter((p) => p.prescription_status === "Active")
+    .flatMap((p) => p.medications.map((m) => ({
+      ...m, key: `${p.prescription_id}-${m.medication_id}`,
+      doctor_name: p.doctor_name, disease_name: p.disease_name,
+      last_day: plusDays(p.prescription_date, m.duration_days - 1) })))
+    .filter((m) => m.last_day >= now)
+    .sort((a, b) => a.last_day.localeCompare(b.last_day));
+
+/** Rows as a file for spreadsheet programs, without internal numbers. */
+export function toCsv(rows) {
+  if (!rows.length) return "";
+  const keys = Object.keys(rows[0]).filter((key) => !key.endsWith("_id"));
+  const text = (value) => {
+    if (value === null || value === undefined) return "";
+    if (typeof value === "number") return String(value);
+    let words = Array.isArray(value)
+      ? value.map((one) => Object.entries(one)
+        .filter(([key]) => !key.endsWith("_id"))
+        .map(([, part]) => part).join(" ")).join("; ")
+      : String(value);
+    // A spreadsheet would run a text that starts like this as a formula.
+    if (/^[=+\-@\t\r]/.test(words)) words = `'${words}`;
+    return /[",\r\n]/.test(words) ? `"${words.replaceAll('"', '""')}"` : words;
+  };
+  return [keys.map((key) => sentence(key.replaceAll("_", " "))),
+    ...rows.map((row) => keys.map((key) => text(row[key])))]
+    .map((line) => line.join(",")).join("\r\n");
 }
 
 /** Change in percent, or undefined if there is nothing to compare with. */

@@ -5,13 +5,14 @@ import { Avatar, Brand, Empty, useApi } from "./components.jsx";
 import { Feedback } from "./feedback.jsx";
 import { number } from "./format.js";
 import Icon from "./icons.jsx";
+import { Message } from "./pages/Notifications.jsx";
 import QuickSearch from "./QuickSearch.jsx";
 import { ThemeSwitch, ThemeToggle } from "./theme.jsx";
 
 const SMALL = "healthcare-small-menu";
 // Shown in the top bar as well, if the user may open them.
-const SHORTCUTS = ["/patients", "/reviews", "/lab", "/pharmacy", "/users",
-  "/analytics"];
+const SHORTCUTS = ["/patients", "/decision-support", "/reviews",
+  "/appointments", "/pharmacy", "/users", "/analytics", "/record", "/insights"];
 const CHECK_AGAIN = 120_000;
 
 /** A button that opens a small window; the browser closes it with Esc or a
@@ -31,15 +32,18 @@ function PopUp({ id, label, className, iconOnly, button, children }) {
   );
 }
 
-function Alerts({ alerts }) {
+function Alerts({ alerts, messages, onRead }) {
   const found = alerts.data ?? [];
+  const unread = messages.data?.items ?? [];
+  const count = found.length + (messages.data?.total ?? 0);
   return (
     <PopUp id="alerts" className="round" iconOnly button={(
-      <><Icon name="bell" />{found.length > 0 && <b className="count">{found.length}</b>}</>
-    )} label={found.length ? `Alerts, ${found.length}` : "Alerts"}>
+      <><Icon name="bell" />{count > 0 && <b className="count">{count > 99 ? "99+" : count}</b>}</>
+    )} label={count ? `Alerts, ${count}` : "Alerts"}>
       <h2>Alerts</h2>
       {alerts.error && <p className="muted">{alerts.error.message}</p>}
-      {alerts.data && !found.length && <Empty>Nothing needs your attention.</Empty>}
+      {messages.error && <p className="muted">{messages.error.message}</p>}
+      {(alerts.data ?? messages.data) && !count && <Empty>Nothing needs your attention.</Empty>}
       <ul className="alerts">
         {found.map((a) => (
           <li key={a.title}>
@@ -52,7 +56,11 @@ function Alerts({ alerts }) {
             </Link>
           </li>
         ))}
+        {unread.map((n) => (
+          <li key={n.notification_id}><Message message={n} onRead={onRead} /></li>
+        ))}
       </ul>
+      {messages.data && <Link to="/notifications">All notifications</Link>}
     </PopUp>
   );
 }
@@ -77,18 +85,25 @@ function Breadcrumbs({ pages, pathname }) {
 }
 
 /** Top bar and side menu around every page. */
-export default function Shell({ user, pages, onLogOut, children }) {
+export default function Shell({ user, pages, onLogOut, read, children }) {
   const [small, setSmall] = useState(localStorage.getItem(SMALL) === "yes");
   const [open, setOpen] = useState(false);     // on a phone
   const { pathname } = useLocation();
-  const alerts = useApi("/alerts");
+  const alerts = useApi(user.patient_id ? null : "/alerts");
+  // Messages go to doctors and patients. read counts what was just read.
+  const messages = useApi(user.patient_id || user.doctor_id
+    ? "/notifications" : null, { unread: true, page_size: 5 }, read.count);
   const { reload } = alerts;
+  const { reload: reloadMessages } = messages;
 
   useEffect(() => {
     setOpen(false);
-    const timer = setInterval(reload, CHECK_AGAIN);
+    const timer = setInterval(() => {
+      reload();
+      reloadMessages();
+    }, CHECK_AGAIN);
     return () => clearInterval(timer);
-  }, [pathname, reload]);
+  }, [pathname, reload, reloadMessages]);
 
   const resize = () => {
     localStorage.setItem(SMALL, small ? "no" : "yes");
@@ -117,7 +132,7 @@ export default function Shell({ user, pages, onLogOut, children }) {
         </nav>
         <QuickSearch pages={pages} canFindPatients={user.can_view_patients}
           onLogOut={onLogOut} />
-        <Alerts alerts={alerts} />
+        <Alerts alerts={alerts} messages={messages} onRead={read.more} />
         <ThemeToggle />
         <PopUp id="me" className="me" label={`Account of ${user.full_name}`}
           button={(

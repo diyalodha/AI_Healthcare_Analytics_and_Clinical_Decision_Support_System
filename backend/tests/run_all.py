@@ -1,7 +1,7 @@
 """
 Test the whole system: database, API, website and many users at once.
 
-Run from the project root (about 2 minutes):
+Run from the project root (about 6 minutes):
     .venv\\Scripts\\python.exe -m backend.tests.run_all
 
 It needs no password and never connects to the project database. It starts

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Query
 
-from .auth import AuditDep, CurrentUser, PatientViewerDep
+from .auth import AuditDep, CurrentUser, CurrentUserDep, patient_viewer
 from .database import Database, get_database
 
 
@@ -87,19 +87,35 @@ def own_patients(user: CurrentUser) -> tuple[str, list]:
     return sql, [user.doctor_id] * 3
 
 
-def viewable_patient(patient_id: UUID, user: PatientViewerDep,
+def lock(cursor, name: str) -> None:
+    """Make changes with the same name wait for each other.
+
+    MySQL frees the lock when the connection goes back to the pool, which
+    is after the commit.
+    """
+    cursor.execute("SELECT GET_LOCK(%s, 5) AS free", (name,))
+    if not cursor.fetchone()["free"]:
+        raise HTTPException(409, "Please try again in a moment.")
+
+
+def viewable_patient(patient_id: UUID, user: CurrentUserDep,
                      db: DatabaseDep, audit: AuditDep) -> str:
     """Return the patient ID if this user may see the patient.
 
     Another doctor's patient gives the same 404 as a missing one, so the
     response does not reveal who is a patient. Every attempt is audited.
     """
+    if not user.patient_id:
+        patient_viewer(user, audit)
     wanted = str(patient_id)
     found = db.fetch_one(
         "SELECT p.Patient_ID FROM patients p "
         f"WHERE p.Patient_ID = %s AND {not_deleted('p')}", (wanted,),
     )
-    if found and not user.sees_all_patients:
+    if user.patient_id:
+        # A patient's login opens this one record and no other.
+        found = found if wanted == user.patient_id else None
+    elif found and not user.sees_all_patients:
         sql, params = own_patients(user)
         found = db.fetch_one(
             f"SELECT mine.Patient_ID FROM ({sql}) mine "

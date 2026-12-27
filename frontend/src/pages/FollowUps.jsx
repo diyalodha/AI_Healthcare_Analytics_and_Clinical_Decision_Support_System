@@ -1,22 +1,16 @@
 import { useState } from "react";
 
-import { post } from "../api.js";
+import { patch, post } from "../api.js";
 import {
   ErrorBox, Field, Level, Loaded, Pager, Table, useAction, useApi,
 } from "../components.jsx";
 import { toast } from "../feedback.jsx";
-import { day } from "../format.js";
+import { day, today } from "../format.js";
 
 const TYPES = [
   "Routine", "Chronic Disease", "Medication Review", "Diagnostic Review",
   "Discharge Follow-Up", "Preventive Care", "Other",
 ];
-
-function today() {
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-  return now.toISOString().slice(0, 10);
-}
 
 export function FollowUpForm({
   patientId, resultId = null, purpose = "", onSaved, onCancel,
@@ -69,8 +63,62 @@ export function FollowUpForm({
   );
 }
 
+const RESULTS = { Completed: "The patient came", Missed: "The patient did not come",
+  Cancelled: "No longer needed" };
+const SYMPTOMS = ["Unknown", "Improved", "Stable", "Worsened", "Resolved",
+  "New Symptoms"];
+
+/** What came of a planned follow-up. */
+function OutcomeForm({ followUp: f, onSaved, onCancel }) {
+  const [values, setValues] = useState(
+    { status: "Completed", symptoms: "Unknown", outcome: "" });
+  const set = (name) => (event) =>
+    setValues({ ...values, [name]: event.target.value });
+  const came = values.status === "Completed";
+  const { run, busy, error } = useAction(async () => {
+    await patch(`/follow-ups/${f.followup_id}`, { ...values,
+      symptoms: came ? values.symptoms : "Unknown",
+      outcome: values.outcome.trim() || null });
+    toast("The outcome was saved.");
+    onSaved();
+  });
+  return (
+    <form className="card narrow" onSubmit={(event) => {
+      event.preventDefault();
+      run();
+    }}>
+      <h2>Outcome of {day(f.planned_date)}</h2>
+      <Field label="What happened?">{(props) => (
+        <select {...props} value={values.status} onChange={set("status")}>
+          {Object.entries(RESULTS).map(([key, name]) => (
+            <option key={key} value={key}>{name}</option>
+          ))}
+        </select>
+      )}</Field>
+      {came && (
+        <Field label="Symptoms">{(props) => (
+          <select {...props} value={values.symptoms} onChange={set("symptoms")}>
+            {SYMPTOMS.map((name) => <option key={name}>{name}</option>)}
+          </select>
+        )}</Field>
+      )}
+      <Field label={came ? "Outcome" : "Remark (optional)"}
+        hint="The patient does not see this.">{(props) => (
+        <textarea {...props} rows="3" required={came} maxLength={2000}
+          value={values.outcome} onChange={set("outcome")} />
+      )}</Field>
+      <ErrorBox error={error} />
+      <div className="buttons">
+        <button disabled={busy}>Save outcome</button>
+        <button type="button" className="quiet" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 export default function FollowUps({ patientId, me }) {
   const [page, setPage] = useState(1);
+  const [finishing, setFinishing] = useState(null);
   const [planning, setPlanning] = useState(false);
   const followUps = useApi(`/patients/${patientId}/follow-ups`, { page });
   return (
@@ -88,6 +136,13 @@ export default function FollowUps({ patientId, me }) {
             }} />
         </div>
       )}
+      {finishing && (
+        <OutcomeForm key={finishing.followup_id} followUp={finishing}
+          onCancel={() => setFinishing(null)} onSaved={() => {
+            setFinishing(null);
+            followUps.reload();
+          }} />
+      )}
       <Loaded from={followUps}>{(data) => (
         <>
           <Table rows={data.items} rowKey={(f) => f.followup_id}
@@ -96,10 +151,17 @@ export default function FollowUps({ patientId, me }) {
               ["Type", (f) => f.followup_type],
               ["Purpose", (f) => f.purpose],
               ["Instructions", (f) => f.patient_instructions],
-              ["Risk level", (f) => f.risk_level && <Level level={f.risk_level} />],
+              !me.patient_id && ["Risk level", (f) => f.risk_level && <Level level={f.risk_level} />],
               ["Status", (f) => f.status],
+              !me.patient_id && ["Outcome", (f) => [
+                f.symptoms !== "Unknown" && f.symptoms, f.outcome].filter(Boolean).join(": ") || null],
               ["Doctor", (f) => f.doctor_name],
-            ]} />
+              me.can_review_risks && ["Change", (f) => f.status === "Scheduled" && (
+                <button type="button" className="quiet"
+                  aria-label={`Record the outcome of ${day(f.planned_date)}, ${f.purpose}`}
+                  onClick={() => setFinishing(f)}>Record the outcome</button>
+              )],
+            ].filter(Boolean)} />
           <Pager data={data} onPage={setPage} />
         </>
       )}</Loaded>

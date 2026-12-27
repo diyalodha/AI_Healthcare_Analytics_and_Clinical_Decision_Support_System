@@ -11,6 +11,8 @@ from pydantic import (
 
 
 Item = TypeVar("Item")
+# For fields that are called "date" and may be empty.
+Day = date
 
 
 class Page(BaseModel, Generic[Item]):
@@ -201,8 +203,7 @@ DiseaseKey = Literal[
 ]
 RiskKey = DiseaseKey | Literal["readmission"]
 RiskLevel = Literal["Low", "Medium", "High"]
-ReviewStatus = Literal["Pending", "Reviewed", "Approved", "Rejected",
-                       "Needs Review"]
+ReviewStatus = Literal["Pending", "Approved", "Modified", "Rejected"]
 Comment = Annotated[str, StringConstraints(
     strip_whitespace=True, min_length=1, max_length=2000)]
 RISK_NOTE = (
@@ -227,6 +228,8 @@ class RiskEstimate(BaseModel):
     reasons: Reasons | None = None
     review_status: ReviewStatus | None = None
     review_comments: str | None = None
+    # Set if the doctor chose another level than the model.
+    doctor_level: RiskLevel | None = None
 
 
 class RiskGroup(BaseModel):
@@ -298,20 +301,87 @@ class ReviewList(Page[PendingReview]):
 
 
 class Review(BaseModel):
-    decision: Literal["Approved", "Rejected"]
+    decision: Literal["Approved", "Modified", "Rejected"]
+    # The level the doctor finds right, if they change it.
+    level: RiskLevel | None = None
     comments: Comment | None = None
     explanation_helpful: bool | None = None
 
     @model_validator(mode="after")
-    def rejection_needs_a_reason(self):
-        if self.decision == "Rejected" and not self.comments:
-            raise ValueError("comments are required when rejecting")
+    def changes_need_a_reason(self):
+        if self.decision != "Approved" and not self.comments:
+            raise ValueError("comments are required unless approving")
+        if (self.decision == "Modified") != (self.level is not None):
+            raise ValueError("level is for the decision Modified only")
         return self
 
 
 class ReviewSaved(BaseModel):
     result_id: str
-    review_status: Literal["Approved", "Rejected"]
+    review_status: Literal["Approved", "Modified", "Rejected"]
+
+
+class ReviewedResult(BaseModel):
+    """A doctor's past answer to an estimate."""
+
+    reviewed_at: datetime
+    patient_id: str
+    patient_name: str
+    name: str
+    result: str
+    decision: Literal["Approved", "Modified", "Rejected"]
+    doctor_level: RiskLevel | None
+    comments: str | None
+
+
+class PastEstimate(BaseModel):
+    name: str
+    risk_percent: float
+    level: RiskLevel
+
+
+class PredictionRun(BaseModel):
+    """One time that a model scored the patient."""
+
+    estimated_at: datetime
+    model: str
+    is_current: bool
+    estimates: list[PastEstimate]
+
+
+SuggestionStatus = Literal["Open", "Accepted", "Modified", "Rejected"]
+
+
+class Suggestion(BaseModel):
+    """A step from a published guideline that fits the patient's record."""
+
+    key: str
+    risk: RiskKey | None
+    kind: str
+    action: str
+    reason: str
+    source: str
+    url: str
+    status: SuggestionStatus
+    doctor_action: str | None = None
+    comments: str | None = None
+    decided_at: datetime | None = None
+    doctor_name: str | None = None
+
+
+class SuggestionDecision(BaseModel):
+    decision: Literal["Accepted", "Modified", "Rejected"]
+    # What the doctor will do instead.
+    action: Comment | None = None
+    comments: Comment | None = None
+
+    @model_validator(mode="after")
+    def complete(self):
+        if (self.decision == "Modified") != (self.action is not None):
+            raise ValueError("action is for the decision Modified only")
+        if self.decision == "Rejected" and not self.comments:
+            raise ValueError("comments are required when rejecting")
+        return self
 
 
 class NewFollowUp(BaseModel):
@@ -336,6 +406,8 @@ class FollowUp(BaseModel):
     patient_instructions: str | None
     status: str | None
     risk_level: str | None
+    outcome: str | None
+    symptoms: str | None
     doctor_id: str | None
     doctor_name: str | None
     created_at: datetime
@@ -344,6 +416,268 @@ class FollowUp(BaseModel):
 class UpcomingFollowUp(FollowUp):
     patient_id: str
     patient_name: str
+
+
+class FollowUpOutcome(BaseModel):
+    status: Literal["Completed", "Missed", "Cancelled"]
+    outcome: Comment | None = None
+    symptoms: Literal["Improved", "Stable", "Worsened", "Resolved",
+                      "New Symptoms", "Unknown"] = "Unknown"
+
+    @model_validator(mode="after")
+    def outcome_of_a_visit(self):
+        if self.status == "Completed" and not self.outcome:
+            raise ValueError("outcome is required for a completed follow-up")
+        return self
+
+
+# ------------------------------------------------------------
+# What doctors add to a record
+# ------------------------------------------------------------
+
+class Created(BaseModel):
+    """The ID of the record that was added or changed."""
+
+    id: str
+
+
+class Disease(BaseModel):
+    disease_id: str
+    name: str
+    code: str | None
+
+
+class Allergy(BaseModel):
+    allergy_id: str
+    name: str
+    category: str
+    severity: str
+    reaction: str | None
+    first_observed: date | None
+
+
+class Vaccination(BaseModel):
+    vaccination_id: str
+    name: str
+    dose: int
+    date: date
+    status: str | None
+
+
+class DischargeSummary(BaseModel):
+    discharge_id: str
+    discharge_date: date
+    final_diagnosis: str
+    treatment: str | None
+    instructions: str | None
+    condition_at_discharge: str | None
+    doctor_name: str | None
+
+
+class NewDiagnosis(BaseModel):
+    disease_id: UUID
+    severity: Literal["Low", "Moderate", "High", "Critical"] | None = None
+    status: Literal["Confirmed", "Suspected",
+                    "Under Evaluation"] = "Confirmed"
+    method: Literal["Clinical Examination", "Laboratory", "Radiology",
+                    "Combined"] = "Clinical Examination"
+    notes: Comment | None = None
+
+
+class DiagnosisStatus(BaseModel):
+    status: Literal["Confirmed", "Suspected", "Ruled Out",
+                    "Under Evaluation", "Resolved"]
+
+
+Short = Annotated[str, StringConstraints(
+    strip_whitespace=True, min_length=1, max_length=50)]
+
+
+class NewMedicine(BaseModel):
+    medication_id: UUID
+    dosage: Short
+    frequency: Short
+    duration_days: Annotated[int, Field(ge=1, le=365)]
+    route: Literal["Oral", "Injection", "Inhalation", "IV",
+                   "Topical"] = "Oral"
+
+
+class NewPrescription(BaseModel):
+    diagnosis_id: UUID
+    advice: Comment | None = None
+    medications: Annotated[list[NewMedicine],
+                           Field(min_length=1, max_length=10)]
+
+    @model_validator(mode="after")
+    def each_medicine_once(self):
+        if len({m.medication_id for m in self.medications}) != len(
+                self.medications):
+            raise ValueError("a medicine is listed twice")
+        return self
+
+
+class PrescriptionStatus(BaseModel):
+    status: Literal["Completed", "Cancelled", "Discontinued"]
+
+
+class NewNote(BaseModel):
+    note_type: Literal["Consultation", "Progress", "Follow-Up",
+                       "General"] = "Consultation"
+    text: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=10000)]
+
+
+class Note(BaseModel):
+    note_id: str
+    note_type: str
+    text: str
+    written_at: datetime
+    doctor_name: str
+
+
+# ------------------------------------------------------------
+# Appointments and notifications
+# ------------------------------------------------------------
+
+ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+
+
+class NewAppointment(BaseModel):
+    date: date
+    time: ClockTime
+    appointment_type: Literal["Consultation", "Follow-up",
+                              "Telemedicine"] = "Consultation"
+    reason: Comment
+
+
+class PatientBooking(NewAppointment):
+    doctor_id: UUID
+
+
+class AppointmentChange(BaseModel):
+    """Give a date and time to move it, or a status to close it."""
+
+    date: Day | None = None
+    time: ClockTime | None = None
+    status: Literal["Completed", "Cancelled", "No Show"] | None = None
+    notes: Comment | None = None
+
+    @model_validator(mode="after")
+    def one_change(self):
+        if (self.date is None) != (self.time is None):
+            raise ValueError("give both a date and a time")
+        if (self.date is None) == (self.status is None):
+            raise ValueError("give either a new time or a status")
+        return self
+
+
+class Appointment(BaseModel):
+    """reason and notes are left out for those who may not see them."""
+
+    appointment_id: str
+    date: date
+    time: str
+    appointment_type: str
+    status: str
+    patient_id: str
+    doctor_id: str
+    patient_name: str
+    doctor_name: str
+    department_name: str
+    reason: str | None
+    notes: str | None
+
+
+class Notification(BaseModel):
+    notification_id: str
+    title: str
+    message: str
+    kind: str
+    is_read: bool
+    sent_at: datetime
+    path: str | None
+
+
+class ReadNotifications(BaseModel):
+    """All of the user's notifications if no ID is given."""
+
+    notification_id: UUID | None = None
+
+
+class NotificationCount(BaseModel):
+    kind: str
+    sent_to: str
+    sent: int
+    seen: int
+    latest: datetime
+
+
+# ------------------------------------------------------------
+# The patient portal
+# ------------------------------------------------------------
+
+class Insurance(BaseModel):
+    provider: str
+    policy_number: str
+    policy_type: str | None
+    starts: date
+    ends: date
+    status: str | None
+
+
+class Profile(BaseModel):
+    """A patient's own contact details, which only they can read."""
+
+    phone: str | None
+    email: str | None
+    address: str | None
+    emergency_name: str | None
+    emergency_number: str | None
+    emergency_relationship: str | None
+    # Empty if it cannot be read yet.
+    insurance: list[Insurance] | None
+
+
+class TreatingDoctor(BaseModel):
+    doctor_id: str
+    name: str
+    specialization: str
+    department_name: str
+
+
+class Insight(BaseModel):
+    """An estimate that a doctor has agreed with or corrected."""
+
+    risk: RiskKey
+    name: str
+    level: RiskLevel
+    # Left out if the doctor corrected the level.
+    risk_percent: float | None
+    average_percent: float
+    changed_by_doctor: bool
+    estimated_at: datetime
+
+
+class NextStep(BaseModel):
+    action: str
+    source: str
+    url: str
+    decided_at: datetime
+    doctor_name: str
+
+
+class Insights(BaseModel):
+    note: str = (
+        "These are estimates from a statistical model that your doctor has "
+        "looked at. They are not a diagnosis. Do not change your treatment "
+        "because of them; ask your doctor. In an emergency, call your local "
+        "emergency number.")
+    insights: list[Insight]
+    steps: list[NextStep]
+
+
+class RefillRequest(BaseModel):
+    prescription_id: UUID
 
 
 # ------------------------------------------------------------
@@ -442,6 +776,7 @@ class DoctorAnswers(BaseModel):
     risk: RiskKey
     name: str
     agreed: int
+    changed: int
     disagreed: int
 
 
@@ -598,11 +933,22 @@ class ModelFile(BaseModel):
     file_present: bool
 
 
+class LoginRules(BaseModel):
+    """Set in .env, so that a stolen login cannot weaken them."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    token_minutes: int
+    login_max_failures: int
+    login_lock_minutes: int
+
+
 class SystemStatus(BaseModel):
     database_version: str
     database_answer_ms: float
     tables: list[TableSize]
     models: list[ModelFile]
+    settings: LoginRules
 
 
 # ------------------------------------------------------------
@@ -613,7 +959,7 @@ NewPassword = Annotated[SecretStr, Field(min_length=12, max_length=128)]
 Username = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{3,50}$")]
 FullName = Annotated[str, StringConstraints(
     strip_whitespace=True, min_length=1, max_length=150)]
-RoleName = Literal["Admin", "Doctor", "Nurse", "Data Analyst"]
+RoleName = Literal["Admin", "Doctor", "Nurse", "Data Analyst", "Patient"]
 
 
 class Token(BaseModel):
@@ -631,6 +977,7 @@ class Me(BaseModel):
     full_name: str
     role: str
     doctor_id: str | None
+    patient_id: str | None
     must_change_password: bool
     can_view_patients: bool
     can_manage_users: bool
@@ -660,9 +1007,14 @@ class NewUser(BaseModel):
         str | None, Field(max_length=150, pattern=r"^[^@\s]+@[^@\s]+$")
     ] = None
     doctor_id: UUID | None = None
+    patient_id: UUID | None = None
 
     @model_validator(mode="after")
-    def doctor_link_matches_role(self):
+    def link_matches_role(self):
+        if (self.role == "Patient") != (self.patient_id is not None):
+            raise ValueError(
+                "patient_id is required for patients and not allowed for "
+                "other roles")
         if (self.role == "Doctor") != (self.doctor_id is not None):
             raise ValueError(
                 "doctor_id is required for doctors and not allowed for "
@@ -690,6 +1042,7 @@ class User(BaseModel):
     email: str | None
     role: str | None
     doctor_id: str | None
+    patient_id: str | None
     account_status: str | None
     last_login: datetime | None
     must_change_password: bool

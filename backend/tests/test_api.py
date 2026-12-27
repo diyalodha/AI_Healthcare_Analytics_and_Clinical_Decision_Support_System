@@ -24,7 +24,11 @@ SETTINGS = Settings(_env_file=None, auth_secret="x" * 40)
 PATIENT_PATHS = [f"/api/v1/patients/{PATIENT}{suffix}" for suffix in (
     "", "/admissions", "/diagnoses", "/prescriptions", "/lab-results",
     "/vital-signs", "/risks", "/risks/stroke", "/what-if", "/follow-ups",
+    "/allergies", "/vaccinations", "/discharge-summaries", "/notes",
+    "/prediction-history", "/suggestions",
 )]
+STAFF_ONLY = ("", "/risks", "/risks/stroke", "/what-if", "/notes",
+              "/prediction-history", "/suggestions")
 
 
 @pytest.fixture
@@ -102,13 +106,108 @@ def test_search_treats_wildcards_as_text():
 
 
 def test_medical_data_can_only_be_read():
-    """Doctors can add follow-ups; everything else is read-only."""
+    """Except for what this list names. Nothing can be deleted."""
+    allowed = {
+        "/doctors/{doctor_id}": {"get", "patch"},    # admins only
+        "/patients/{patient_id}/suggestions/{key}": {"post"},
+        "/patients/{patient_id}/appointments": {"post"},
+        **{f"/patients/{{patient_id}}/{name}": {"get", "post"} for name in (
+            "follow-ups", "diagnoses", "prescriptions", "notes")},
+    }
     for path, operations in app.openapi()["paths"].items():
-        if path == "/api/v1/doctors/{doctor_id}":
-            assert set(operations) == {"get", "patch"}    # admins only
-        elif "/patients" in path or "/doctors" in path:
-            assert set(operations) == (
-                {"get", "post"} if path.endswith("/follow-ups") else {"get"})
+        assert "delete" not in operations and "put" not in operations
+        if "/patients" in path or "/doctors" in path:
+            assert set(operations) == allowed.get(
+                path.removeprefix("/api/v1"), {"get"}), path
+
+
+ME = make_user("Patient", patient_id=PATIENT)
+
+
+@pytest.mark.parametrize("path", [
+    f"/api/v1/patients/{PATIENT.replace('1', '3')}", "/api/v1/patients",
+    "/api/v1/follow-ups", "/api/v1/users", "/api/v1/overview",
+    "/api/v1/alerts", "/api/v1/analytics/totals", "/api/v1/doctors",
+    "/api/v1/risk-reviews", "/api/v1/risk-feedback",
+    "/api/v1/notifications/summary",
+    *(f"/api/v1/patients/{PATIENT}{suffix}" for suffix in STAFF_ONLY[1:]),
+])
+def test_patients_see_nothing_but_their_own_record(client_with, path):
+    class Everyone(FakeDatabase):
+        """Finds every patient that is asked for."""
+
+        def fetch_one(self, sql, params=()):
+            super().fetch_one(sql, params)
+            return {"Patient_ID": params[0]} if "patients p" in sql else None
+    response = client_with(Everyone(), ME).get(path)
+    assert response.status_code in (403, 404)
+
+
+@pytest.mark.parametrize("user", [
+    make_user("Doctor", "doctor-1"), make_user("Nurse"), make_user("Admin"),
+    make_user("Patient")])      # a patient login without a patient
+def test_only_patients_open_the_patient_portal(client_with, user):
+    client = client_with(FakeDatabase(), user)
+    for path in ("profile", "doctors", "insights"):
+        assert client.get(f"/api/v1/me/{path}").status_code == 403
+    assert client.post("/api/v1/me/refills", json={
+        "prescription_id": PATIENT}).status_code == 403
+
+
+BOOKING = {"date": "2099-01-01", "time": "10:00", "reason": "Check-up"}
+
+
+@pytest.mark.parametrize("user, method, path, body", [
+    (make_user(role), method, path, body)
+    for role in ("Nurse", "Admin", "Data Analyst", "Patient")
+    for method, path, body in (
+        ("POST", f"/patients/{PATIENT}/diagnoses", {"disease_id": PATIENT}),
+        ("POST", f"/patients/{PATIENT}/notes", {"text": "x"}),
+        ("POST", f"/patients/{PATIENT}/appointments", BOOKING),
+        ("PATCH", f"/diagnoses/{PATIENT}", {"status": "Resolved"}),
+        ("PATCH", f"/prescriptions/{PATIENT}", {"status": "Completed"}),
+        ("PATCH", f"/follow-ups/{PATIENT}", {"status": "Missed"}),
+        ("POST", f"/patients/{PATIENT}/suggestions/weight",
+         {"decision": "Accepted"}))])
+def test_only_doctors_add_to_records(client_with, user, method, path, body):
+    # Nurses may open the patient, who does not exist here.
+    response = client_with(FakeDatabase(), user).request(
+        method, f"/api/v1{path}", json=body)
+    assert response.status_code in (403, 404)
+
+
+@pytest.mark.parametrize("method, path, body", [
+    ("POST", f"/patients/{PATIENT}/diagnoses",
+     {"disease_id": PATIENT, "method": "AI Prediction"}),
+    ("POST", f"/patients/{PATIENT}/prescriptions",
+     {"diagnosis_id": PATIENT, "medications": []}),
+    ("POST", f"/patients/{PATIENT}/notes", {"text": "  "}),
+    ("POST", f"/patients/{PATIENT}/appointments", BOOKING | {"time": "25:00"}),
+    ("PATCH", f"/appointments/{PATIENT}", {}),
+    ("PATCH", f"/appointments/{PATIENT}", {"date": "2099-01-01"}),
+    ("PATCH", f"/appointments/{PATIENT}",
+     {"date": "2099-01-01", "time": "10:00", "status": "Cancelled"}),
+    ("PATCH", f"/follow-ups/{PATIENT}", {"status": "Completed"}),
+    ("POST", f"/patients/{PATIENT}/suggestions/weight",
+     {"decision": "Rejected"}),
+    ("POST", f"/patients/{PATIENT}/suggestions/weight",
+     {"decision": "Modified"}),
+])
+def test_incomplete_entries_are_refused(client_with, method, path, body):
+    class Own(FakeDatabase):
+        def fetch_one(self, sql, params=()):
+            return {"Patient_ID": PATIENT}
+    assert client_with(Own(), make_user("Doctor", "doctor-1")).request(
+        method, f"/api/v1{path}", json=body).status_code == 422
+
+
+def test_missing_permissions_say_what_to_do(client_with):
+    denied = mysql.connector.Error("secret", errno=1142)
+    response = client_with(FakeDatabase(denied), make_user("Nurse")).get(
+        "/api/v1/appointments")
+    assert response.status_code == 503
+    assert "setup_portals" in response.json()["detail"]
+    assert "secret" not in response.text
 
 
 def test_sensitive_fields_are_not_exposed():
@@ -153,7 +252,7 @@ def test_only_admins_manage_users(client_with, role):
     for method, path in (
         ("GET", "/users"), ("GET", "/users/summary"), ("POST", "/users"),
         ("GET", "/audit-log"), ("GET", "/roles"), ("GET", "/system"),
-        ("GET", "/patient-directory"),
+        ("GET", "/patient-directory"), ("GET", "/notifications/summary"),
         ("PATCH", f"/doctors/{PATIENT}"),
         ("PATCH", f"/users/{PATIENT}"),
         ("PATCH", f"/users/{PATIENT}/status"),
@@ -184,6 +283,7 @@ def test_doctor_list_is_limited_to_own_patients(client_with):
     {"username": "a"}, {"username": "has space"}, {"role": "Superuser"},
     {"temporary_password": "short"}, {"role": "Doctor"},
     {"doctor_id": PATIENT}, {"email": "not-an-email"},
+    {"role": "Patient"}, {"patient_id": PATIENT},
     {"full_name": "   "},
 ])
 def test_invalid_new_users(client_with, change):

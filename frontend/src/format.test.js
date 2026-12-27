@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  addUp, age, averageIn, axisTop, changeIn, comparedWithAverage, day, fullMonths,
+  addUp, age, averageIn, axisTop, changeIn, comparedWithAverage,
+  currentMedicines, day, fullMonths, latestTests, plusDays, toCsv, today,
+  vitalNote,
   greeting, monthName, reasonList, series, outsideRange, sortRows, sumBy,
 } from "./format.js";
 
@@ -113,4 +115,52 @@ test("a lab result on the edge of its range is normal", () => {
   assert.deepEqual([69.9, 70, 120, 120.1, null].map((v) => where(v)),
     ["Below", "", "", "Above", ""]);
   assert.equal(where(500, null, null), "");
+});
+
+test("vital signs against their normal range", () => {
+  const pressure = ["blood_pressure_systolic", "blood_pressure_diastolic"];
+  const note = (upper, lower) => vitalNote(
+    { blood_pressure_systolic: upper, blood_pressure_diastolic: lower }, pressure);
+  assert.equal(note(120, 80), "Normal");
+  assert.equal(note(121, 80), "Above");
+  assert.equal(note(100, 59), "Below");
+  assert.equal(note(150, 50), "Outside");
+  assert.equal(note(120, null), "");
+  assert.equal(note(99, 109), "Check");
+  assert.equal(vitalNote({ oxygen_saturation: 94.9 }, ["oxygen_saturation"]), "Below");
+  assert.equal(vitalNote({ blood_glucose: 300 }, ["blood_glucose"]), "");
+});
+
+test("the latest result of each test, outside results first", () => {
+  const result = (test_name, test_date, numeric_result_value) => ({
+    test_name, test_date, numeric_result_value,
+    reference_min_value: 1, reference_max_value: 5 });
+  const found = latestTests([result("A", "2026-01-01", 9),
+    result("A", "2026-02-01", 3), result("B", "2026-01-01", 9),
+    result("C", "2026-01-01", null)]);
+  assert.deepEqual(found.map((r) => [r.test_name, r.numeric_result_value]),
+    [["B", 9], ["A", 3]]);
+});
+
+test("medicines that are planned for today", () => {
+  const prescription = (prescription_status, prescription_date, duration_days) => ({
+    prescription_status, prescription_date, prescription_id: prescription_date,
+    medications: [{ medication_id: "m", duration_days }] });
+  const count = (...values) =>
+    currentMedicines([prescription(...values)], "2026-03-10").length;
+  // Ten days from 1 March: the last one is 10 March.
+  assert.equal(count("Active", "2026-03-01T09:00:00", 10), 1);
+  assert.equal(count("Active", "2026-03-01T09:00:00", 9), 0);
+  assert.equal(count("Discontinued", "2026-03-01T09:00:00", 10), 0);
+  assert.equal(plusDays("2026-02-27", 2), "2026-03-01");
+  assert.equal(today(new Date(2026, 0, 5, 0, 1)), "2026-01-05");
+});
+
+test("a file for spreadsheets", () => {
+  assert.equal(toCsv([]), "");
+  assert.equal(toCsv([
+    { patient_id: "x", disease_name: 'a "b", c', risk: -1.5, note: null },
+    { patient_id: "y", disease_name: "=1+1", risk: 2,
+      note: [{ medication_id: "m", name: "M", days: 3 }] }]),
+  'Disease name,Risk,Note\r\n"a ""b"", c",-1.5,\r\n\'=1+1,2,M 3');
 });

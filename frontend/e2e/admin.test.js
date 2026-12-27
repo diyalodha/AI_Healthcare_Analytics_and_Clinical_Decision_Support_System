@@ -20,11 +20,11 @@ test("the admin's pages", async (t) => {
   await logIn(page, ADMIN, ADMIN_PASSWORD);
   await dashboard(page);
   assert.deepEqual(await menu(page),
-    ["Dashboard", "Lab", "Pharmacy", "Users", "Patient directory",
+    ["Dashboard", "Appointments", "Lab", "Pharmacy", "Users", "Patient directory",
       "Departments", "Doctors", "Permissions",
       "Audit log", "Analytics", "System", "My account"]);
   await checkPage(page);
-  for (const name of ["Lab", "Pharmacy", "Users", "Patient directory", "Departments",
+  for (const name of ["Appointments", "Lab", "Pharmacy", "Users", "Patient directory", "Departments",
     "Doctors", "Permissions", "Audit log", "Analytics", "System", "My account"]) {
     await follow(page, name);
     await heading(page, name);

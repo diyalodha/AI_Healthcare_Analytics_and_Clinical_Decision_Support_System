@@ -21,7 +21,8 @@ router = APIRouter(tags=["User management"])
 COLUMNS = """
     u.User_ID AS user_id, u.Username AS username,
     u.Full_Name AS full_name, u.Email AS email, u.Role_Name AS role,
-    u.Doctor_ID AS doctor_id, u.Account_Status AS account_status,
+    u.Doctor_ID AS doctor_id, u.Patient_ID AS patient_id,
+    u.Account_Status AS account_status,
     u.Last_Login AS last_login,
     u.Password_Last_Changed IS NULL AS must_change_password,
     COALESCE(u.Account_Locked_Until > UTC_TIMESTAMP(), 0) AS is_locked
@@ -95,6 +96,13 @@ def create_user(body: NewUser, manager: UserManagerDep, db: DatabaseDep,
     ):
         raise HTTPException(422, "There is no doctor with this doctor_id.")
 
+    patient_id = str(body.patient_id) if body.patient_id else None
+    if patient_id and not db.fetch_one(
+        "SELECT p.Patient_ID FROM patients p "
+        f"WHERE p.Patient_ID = %s AND {not_deleted('p')}", (patient_id,),
+    ):
+        raise HTTPException(422, "There is no patient with this patient_id.")
+
     user_id = str(uuid4())
     password_hash = hash_password(body.temporary_password.get_secret_value())
     try:
@@ -103,11 +111,11 @@ def create_user(body: NewUser, manager: UserManagerDep, db: DatabaseDep,
                 """
                 INSERT INTO users (
                     User_ID, Username, Password_Hash, Email, Full_Name,
-                    Doctor_ID, User_Type, Role_Name, Created_By
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    Doctor_ID, Patient_ID, User_Type, Role_Name, Created_By
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (user_id, body.username, password_hash, body.email,
-                 body.full_name, doctor_id, body.role, body.role,
+                 body.full_name, doctor_id, patient_id, body.role, body.role,
                  manager.username[:50]),
             )
             audit.record("INSERT", "Users", f"Created {body.role} account",
@@ -116,7 +124,9 @@ def create_user(body: NewUser, manager: UserManagerDep, db: DatabaseDep,
     except mysql.connector.IntegrityError as error:
         if error.errno == errorcode.ER_DUP_ENTRY:
             raise HTTPException(
-                409, "This username or email is already in use.") from None
+                409, "This patient already has an account."
+                if "uq_user_patient" in str(error)
+                else "This username or email is already in use.") from None
         raise
     return find_user(db, user_id)
 

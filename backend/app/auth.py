@@ -54,6 +54,7 @@ class CurrentUser:
     can_manage_users: bool
     can_view_risks: bool
     can_review_risks: bool
+    patient_id: str | None = None
 
     @property
     def sees_all_patients(self) -> bool:
@@ -66,7 +67,7 @@ def load_user(db: Database, user_id: str, version: int) -> CurrentUser | None:
         """
         SELECT u.User_ID AS user_id, u.Username AS username,
                u.Full_Name AS full_name, u.Role_Name AS role,
-               u.Doctor_ID AS doctor_id,
+               u.Doctor_ID AS doctor_id, u.Patient_ID AS patient_id,
                u.Password_Last_Changed IS NULL AS must_change_password,
                COALESCE(r.Can_View_Patient_Data, 0) AS can_view_patients,
                COALESCE(r.Can_Manage_Users, 0) AS can_manage_users,
@@ -175,6 +176,22 @@ def patient_viewer(user: CurrentUserDep, audit: AuditDep) -> CurrentUser:
 
 
 PatientViewerDep = Annotated[CurrentUser, Depends(patient_viewer)]
+
+
+def staff(user: CurrentUserDep) -> CurrentUser:
+    """Patients see their own record only, not the hospital's numbers."""
+    if user.patient_id or user.role == "Patient":
+        raise HTTPException(403, "This page is for the hospital's staff.")
+    return user
+
+
+def patient(user: CurrentUserDep) -> CurrentUser:
+    if not user.patient_id:
+        raise HTTPException(403, "This page is for patients.")
+    return user
+
+
+PatientDep = Annotated[CurrentUser, Depends(patient)]
 
 
 def risk_viewer(user: PatientViewerDep, audit: AuditDep) -> CurrentUser:

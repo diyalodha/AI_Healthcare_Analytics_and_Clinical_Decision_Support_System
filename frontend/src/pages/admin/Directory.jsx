@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { Field, Loaded, Pager, Table, useApi } from "../../components.jsx";
 
 /** Who is registered. The API sends an admin nothing medical. */
 export default function Directory() {
   const [query, setQuery] = useSearchParams();
+  const navigate = useNavigate();
   const filters = {
     search: query.get("search") ?? "", status: query.get("status") ?? "",
     sort: query.get("sort") ?? "name",
@@ -52,6 +53,16 @@ export default function Directory() {
               ["Age", (p) => p.age, "number", "age"],
               ["City", (p) => p.city, , "city"],
               ["Status", (p) => p.status],
+              ["Login", (p) => {
+                const name = `${p.first_name} ${p.last_name}`;
+                return (
+                  <button type="button" className="quiet" aria-label={`Create login for ${name}`}
+                    onClick={() => navigate("/users",
+                      { state: { patient: { id: p.patient_id, name } } })}>
+                    Create login
+                  </button>
+                );
+              }],
             ]} />
           <Pager data={data} onPage={(page) => change({ page })} />
         </>

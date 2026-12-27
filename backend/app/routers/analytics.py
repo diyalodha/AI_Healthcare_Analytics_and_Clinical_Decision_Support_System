@@ -253,6 +253,7 @@ def predictions(db: DatabaseDep):
         """
         SELECT f.Predicted_Disease AS name,
                SUM(f.Feedback_Category = 'Accurate') AS agreed,
+               SUM(f.Feedback_Category = 'Partially Accurate') AS changed,
                SUM(f.Feedback_Category = 'Incorrect') AS disagreed
         FROM ai_feedback f GROUP BY name ORDER BY COUNT(*) DESC, name
         """)

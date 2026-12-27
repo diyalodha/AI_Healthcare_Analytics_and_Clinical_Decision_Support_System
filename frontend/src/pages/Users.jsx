@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link, useLocation } from "react-router";
 
 import { get, patch, post } from "../api.js";
 import {
@@ -60,9 +61,11 @@ function DoctorPicker({ value, onChange }) {
   );
 }
 
-function NewUser({ onSaved, onCancel }) {
+/** patient: {id, name} if the account is for a patient. */
+function NewUser({ patient, onSaved, onCancel }) {
   const [values, setValues] = useState({
-    username: "", full_name: "", role: "Doctor", temporary_password: "",
+    username: "", full_name: patient?.name ?? "",
+    role: patient ? "Patient" : "Doctor", temporary_password: "",
     doctor_id: "",
   });
   const set = (name) => (value) => setValues({ ...values, [name]: value });
@@ -72,7 +75,8 @@ function NewUser({ onSaved, onCancel }) {
       throw new Error("Find and choose the doctor this account is for.");
     }
     const user = await post("/users",
-      { ...values, doctor_id: isDoctor ? values.doctor_id : null });
+      { ...values, doctor_id: isDoctor ? values.doctor_id : null,
+        patient_id: patient?.id ?? null });
     onSaved(`${user.username} was created. Give them the temporary password; `
       + "they choose their own at first login.");
   });
@@ -81,13 +85,22 @@ function NewUser({ onSaved, onCancel }) {
       event.preventDefault();
       run();
     }}>
-      <h2>New user</h2>
-      <Field label="Role">{(props) => (
-        <select {...props} value={values.role}
-          onChange={(e) => set("role")(e.target.value)}>
-          {ROLES.map((role) => <option key={role}>{role}</option>)}
-        </select>
-      )}</Field>
+      <h2>{patient ? `Login for the patient ${patient.name}` : "New user"}</h2>
+      {patient ? (
+        <p className="muted">The patient will see their own record only.</p>
+      ) : (
+        <>
+          <Field label="Role">{(props) => (
+            <select {...props} value={values.role}
+              onChange={(e) => set("role")(e.target.value)}>
+              {ROLES.map((role) => <option key={role}>{role}</option>)}
+            </select>
+          )}</Field>
+          <p className="muted">
+            For a patient, start from the <Link to="/directory">patient directory</Link>.
+          </p>
+        </>
+      )}
       {values.role === "Doctor" && (
         <DoctorPicker value={values.doctor_id} onChange={set("doctor_id")} />
       )}
@@ -191,9 +204,15 @@ function EditUser({ user, me, onSaved, onCancel }) {
 
 export default function Users({ me }) {
   const [page, setPage] = useState(1);
-  const [open, setOpen] = useState(null);     // "new" or a user
+  // The patient directory sends the patient who needs a login.
+  const patient = useLocation().state?.patient;
+  const [open, setOpen] = useState(patient ? "new" : null);   // or a user
+  const [forPatient, setForPatient] = useState(patient);
   const users = useApi("/users", { page });
-  const close = () => setOpen(null);
+  const close = () => {
+    setOpen(null);
+    setForPatient(null);
+  };
   const saved = (text) => {
     toast(text);
     close();
@@ -202,7 +221,7 @@ export default function Users({ me }) {
   return (
     <>
       <h1>Users</h1>
-      {open === "new" && <NewUser onSaved={saved} onCancel={close} />}
+      {open === "new" && <NewUser patient={forPatient} onSaved={saved} onCancel={close} />}
       {open && open !== "new" && (
         <EditUser key={open.user_id} user={open} me={me} onSaved={saved}
           onCancel={close} />

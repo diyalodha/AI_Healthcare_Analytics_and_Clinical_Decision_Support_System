@@ -66,7 +66,7 @@ export default function Reviews() {
               empty="Nothing is waiting for a review here."
               columns={[
                 ["Patient", (r) => (
-                  <Link to={`/patients/${r.patient_id}`}>{r.patient_name}</Link>
+                  <Link to={`/decision-support?patient=${r.patient_id}&risk=${r.risk}`}>{r.patient_name}</Link>
                 )],
                 ["Risk of", (r) => sentence(r.name)],
                 ["Level", (r) => <Level level={r.level} />],

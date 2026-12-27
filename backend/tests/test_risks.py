@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.auth import Audit, logged_in_user
 from backend.app.database import get_database
+from backend.app.guidelines import RULES, Facts, fitting
 from backend.app.main import app
 from backend.app.routers import risks
 from backend.ml import predict_patients, train_multi_disease_risk
@@ -28,6 +29,7 @@ class Records(FakeDatabase):
                      "result": "stroke 20.0% (High); asthma 5.0% (Low)"}]
         if "FROM disease_risk_predictions" in sql:
             return [{"code": "I63", "risk_percent": 20, "level": "High",
+                     "session_id": "s1",
                      "result_id": ID, "explanation": "why",
                      "contributions": '{"Age": 0.5}',
                      "review_status": "Pending", "review_comments": None}]
@@ -106,6 +108,9 @@ def test_a_doctor_account_without_a_doctor_cannot_review(client_for):
 @pytest.mark.parametrize("body", [
     {}, {"decision": "Pending"}, {"decision": "Rejected"},
     {"decision": "Rejected", "comments": "  "},
+    {"decision": "Modified", "comments": "x"},
+    {"decision": "Modified", "level": "Low"},
+    {"decision": "Approved", "level": "Low"},
     {"decision": "Approved", "comments": "x" * 2001}])
 def test_invalid_reviews(client_for, body):
     assert client_for(DOCTOR).post(
@@ -115,6 +120,41 @@ def test_invalid_reviews(client_for, body):
 def test_unknown_result(client_for):
     assert client_for(DOCTOR).post(f"/api/v1/risk-reviews/{ID}", json={
         "decision": "Approved"}).status_code == 404
+
+
+def suggested(**facts):
+    values = {"age": 50, "bmi": 22.0, "smokes": False, "recorded": (),
+              "levels": {}} | facts
+    return {rule.key for rule in fitting(Facts(
+        **values | {"recorded": frozenset(values["recorded"])}))}
+
+
+def test_suggestions_follow_the_limits_of_their_guidelines():
+    assert suggested() == set()
+    assert suggested(bmi=30.0, smokes=True) == {"weight", "tobacco"}
+    assert suggested(bmi=None) == set()
+    diabetes = {"levels": {"diabetes": "High"}}
+    assert suggested(**diabetes, bmi=25.0) == {"blood-sugar"}
+    assert suggested(**diabetes) == set()                   # BMI below 25
+    assert suggested(**diabetes, bmi=25.0, age=71) == set()
+    heart = {"levels": {"heart_disease": "Medium"}}
+    assert suggested(**heart) == set()                      # no risk factor
+    assert suggested(**heart, recorded=("diabetes",)) == {"statin"}
+    assert suggested(**heart, recorded=("diabetes", "stroke")) == set()
+    assert suggested(**heart, recorded=("diabetes",), age=76) == set()
+    assert suggested(age=17, smokes=True, bmi=40.0) == set()
+
+
+def test_every_suggestion_names_an_official_source():
+    assert len({rule.key for rule in RULES}) == len(RULES)
+    assert {rule.risk for rule in RULES} == {
+        None, "readmission", *risks.DISEASES}
+    for rule in RULES:
+        assert rule.url.startswith((
+            "https://www.uspreventiveservicestaskforce.org/",
+            "https://www.ahajournals.org/", "https://goldcopd.org/",
+            "https://ginasthma.org/", "https://kdigo.org/",
+            "https://www.ahrq.gov/"))
 
 
 @pytest.mark.parametrize("change", [

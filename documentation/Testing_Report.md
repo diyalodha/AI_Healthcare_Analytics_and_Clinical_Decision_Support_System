@@ -1,6 +1,6 @@
 # Testing Report
 
-Results of 26 December 2026, on the development laptop (Windows 11, MySQL 8.0.46, Python 3.11.9, Node.js 24.18, Chrome).
+Results of 27 December 2026, on the development laptop (Windows 11, MySQL 8.0.46, Python 3.11.9, Node.js 24.18, Chrome).
 
 ## How to repeat the tests
 
@@ -10,26 +10,26 @@ From the project root:
 .venv\Scripts\python.exe -m backend.tests.run_all
 ```
 
-This takes two to three minutes and needs no password. It starts its own MySQL server in `.test_server/`, creates the project's tables, adds 400 made-up patients, scores them with the trained models, runs every test and removes the server again. It never connects to the project database. The made-up patients are used for testing only, never for training.
+This takes about six minutes and needs no password. It starts its own MySQL server in `.test_server/`, creates the project's tables, adds 400 made-up patients, scores them with the trained models, runs every test and removes the server again. It never connects to the project database. The made-up patients are used for testing only, never for training.
 
 ## Results
 
 | Test | What it covers | Result |
 |---|---|---|
-| API and database | 181 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, follow-ups, audit log and models | All passed |
-| Website functions | 15 tests of dates, ages, totals, trends and the wording of reasons | All passed |
-| Browser | 15 tests that use the website in Chrome as admin, doctor, nurse and data analyst | All passed |
-| Many users at once | 40 users for 12 seconds, 683 requests | No failures, and no doctor saw another doctor's patients |
+| API and database | 292 tests of login, roles, patient records, risk estimates, the what-if lab, reviews, guideline steps, diagnoses, prescriptions, notes, appointments, notifications, follow-ups, audit log and models | All passed |
+| Website functions | 19 tests of dates, ages, totals, trends, normal ranges, current medicines, downloads and the wording of reasons | All passed |
+| Browser | 19 tests that use the website in Chrome as admin, doctor, nurse, data analyst and patient | All passed |
+| Many users at once | 40 users for 12 seconds, 503 requests | No failures, and no doctor or patient saw a record they may not see |
 
-The browser tests also check every page they visit for script errors, content wider than the screen, and accessibility problems (axe-core). One of them uses a phone-sized screen in dark mode.
+The browser tests also check every page they visit for script errors, content wider than the screen, and accessibility problems (axe-core). Two of them use a phone-sized screen in dark mode.
 
-The number of requests depends on what else the laptop is doing: full runs on the same day answered between 211 and 1,494. In a direct comparison on the same server, the first version of the website and the current one answered the same number (about 950 in 12 seconds). With the what-if lab, which runs seven models for each request, it was 432. This was measured with 400 patients. It does not show how many users the full database can serve.
+The number of requests depends on what else the laptop is doing: earlier full runs answered between 211 and 1,494. In a direct comparison on the same server, the first version of the website and the current one answered the same number (about 950 in 12 seconds). With the what-if lab, which runs seven models for each request, it was 432. This was measured with 400 patients. It does not show how many users the full database can serve.
 
 ## Checks on the full database
 
 | Check | Result |
 |---|---|
-| API tests that only read (the others need the test server) | 153 passed, 28 skipped |
+| API tests that only read (the others need the test server) | 252 passed, 40 skipped. Three of these wait for the new permissions of `backend.setup_portals` |
 | Links between tables | 25,748,016 rows, none pointing to a missing record |
 | Comparison with the source files | See `Source_Comparison_Report.md` |
 | List of results waiting for review | 1.4 to 1.9 seconds |
@@ -59,6 +59,7 @@ The number of requests depends on what else the laptop is doing: full runs on th
 - Two tables had a column without a title, which screen readers cannot announce.
 - Wide tables could not be scrolled with the keyboard on a small screen.
 - The sliders of the what-if lab had no name for screen readers.
+- The first user of the models after a start waited four to five seconds. They are now loaded in the background.
 
 ## Known limits
 
@@ -66,4 +67,5 @@ The number of requests depends on what else the laptop is doing: full runs on th
 - Someone who knows a username can lock that account for 15 minutes by entering wrong passwords.
 - A doctor's review is final and cannot be undone in the website.
 - The browser tests use Chrome (or Edge if Chrome is missing), not Firefox or Safari.
+- The source data is synthetic. In 77,612 of the 2,000,000 vital sign records (3.9%) the lower blood pressure is not below the upper one, which is impossible. The data was not changed; the website marks such a value with "Check reading".
 - These tests check the software. They are not a clinical validation. For the accuracy of the models, see `AI_Model_Documentation.md`.

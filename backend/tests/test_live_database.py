@@ -189,6 +189,40 @@ def test_risk_estimates(client):
     assert seconds < 5, f"took {seconds:.1f} seconds"
 
 
+@pytest.mark.parametrize("role, path", [
+    ("Nurse", "/patients/{id}/allergies"),
+    ("Nurse", "/patients/{id}/vaccinations"),
+    ("Nurse", "/patients/{id}/discharge-summaries"),
+    ("Nurse", "/patients/{id}/notes"),
+    ("Nurse", "/patients/{id}/suggestions"),
+    ("Nurse", "/patients/{id}/prediction-history"),
+    ("Nurse", "/diseases"), ("Nurse", "/appointments"),
+    ("Doctor", "/risk-feedback"), ("Doctor", "/notifications"),
+    ("Doctor", "/appointments"),
+    ("Patient", "/me/profile"), ("Patient", "/me/doctors"),
+    ("Patient", "/me/insights"), ("Patient", "/patients/{id}"),
+    ("Patient", "/appointments"), ("Patient", "/notifications"),
+])
+def test_portals(client, patient_id, role, path):
+    doctor_id = get_database().fetch_one(
+        "SELECT Doctor_ID AS id FROM prescriptions WHERE Patient_ID = %s "
+        "LIMIT 1", (patient_id,))["id"]
+    user = make_user(role, doctor_id if role == "Doctor" else None,
+                     patient_id=patient_id if role == "Patient" else None)
+    before = app.dependency_overrides[logged_in_user]
+    app.dependency_overrides[logged_in_user] = lambda: user
+    try:
+        started = time.perf_counter()
+        response = client.get(f"/api/v1{path.format(id=patient_id)}")
+        seconds = time.perf_counter() - started
+    finally:
+        app.dependency_overrides[logged_in_user] = before
+    if response.status_code == 503 and "setup_portals" in response.text:
+        pytest.skip("backend.setup_portals must be run again")
+    assert response.status_code == 200, response.text
+    assert seconds < 3, f"took {seconds:.1f} seconds"
+
+
 def test_doctors_and_departments(client):
     departments = client.get("/api/v1/departments").json()
     assert departments

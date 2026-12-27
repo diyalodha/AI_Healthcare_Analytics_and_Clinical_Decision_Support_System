@@ -84,7 +84,40 @@ const labCharts = (items) => [...Map.groupBy(
     normal: low !== null && high !== null ? [low, high] : undefined,
     points: series(found, "test_date", ["numeric_result_value"]),
   };
-}).sort((a, b) => b.points.length - a.points.length).slice(0, 6);
+}).sort((a, b) => b.points.length - a.points.length);
+
+const MOST = 10;
+const AT_FIRST = 6;
+
+/** Tick the charts to show; all of them if there are only a few. */
+function Charts({ charts }) {
+  const id = (chart) => chart.key ?? chart.title;
+  const [chosen, setChosen] = useState(charts.slice(0, AT_FIRST).map(id));
+  return (
+    <>
+      {charts.length > AT_FIRST && (
+        <fieldset>
+          <legend>Tests to show, up to {MOST}</legend>
+          <div className="choices">{charts.map((chart) => {
+            const shown = chosen.includes(id(chart));
+            return (
+              <label key={id(chart)}>
+                <input type="checkbox" checked={shown}
+                  disabled={!shown && chosen.length >= MOST}
+                  onChange={() => setChosen(shown
+                    ? chosen.filter((one) => one !== id(chart)) : [...chosen, id(chart)])} />
+                <span>{chart.title}</span>
+              </label>
+            );
+          })}</div>
+        </fieldset>
+      )}
+      <div className="trends">{charts.filter((c) => chosen.includes(id(c))).map((chart) => (
+        <TrendChart {...chart} key={id(chart)} />
+      ))}</div>
+    </>
+  );
+}
 
 export default function Trends({ patientId, tab, days }) {
   const records = useApi(`/patients/${patientId}/${tab}`,
@@ -94,9 +127,7 @@ export default function Trends({ patientId, tab, days }) {
       const charts = (tab === "vital-signs" ? vitalCharts : labCharts)(data.items)
         .filter((c) => c.points.length > 1);
       return charts.length > 0 && (
-        <div className="trends">{charts.map((chart) => (
-          <TrendChart key={chart.key ?? chart.title} {...chart} />
-        ))}</div>
+        <Charts key={charts.map((c) => c.key ?? c.title).join()} charts={charts} />
       );
     }}</Loaded>
   );

@@ -133,7 +133,7 @@ function Models({ data }) {
 
 /** When the models last ran, and what doctors answered. */
 function Activity({ data }) {
-  const answered = data.answers.filter((a) => a.agreed + a.disagreed);
+  const answered = data.answers.filter((a) => a.agreed + a.changed + a.disagreed);
   return (
     <div className="cards">
       <div className="card">
@@ -150,10 +150,11 @@ function Activity({ data }) {
       </div>
       <div className="card">
         {answered.length ? (
-          <Bars caption="Answers of doctors" legend={[["Agreed", "strong"], ["Disagreed", "soft"]]}
+          <Bars caption="Answers of doctors" legend={[["Agreed", "strong"], ["Changed", "main"], ["Disagreed", "soft"]]}
             rows={answered.map((a) => ({
               key: a.risk, name: sentence(a.name),
               parts: [{ name: "agreed", value: a.agreed, tone: "strong" },
+                { name: "changed", value: a.changed, tone: "main" },
                 { name: "disagreed", value: a.disagreed, tone: "soft" }],
             }))} />
         ) : (

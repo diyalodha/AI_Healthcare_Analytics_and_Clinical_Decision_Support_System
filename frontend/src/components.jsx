@@ -2,16 +2,24 @@ import { Component, useCallback, useEffect, useId, useState } from "react";
 import { Link } from "react-router";
 
 import { get } from "./api.js";
-import { day, dayAndTime, number, percent, sortRows } from "./format.js";
+import { toast } from "./feedback.jsx";
+import {
+  day, dayAndTime, number, percent, sortRows, toCsv,
+} from "./format.js";
 import Icon from "./icons.jsx";
 
-/** Load data; keeps the old data on screen while new data is loading. */
-export function useApi(path, params = {}) {
+/** Load data; keeps the old data on screen while new data is loading.
+ * Without a path nothing is loaded. When version changes, it loads again. */
+export function useApi(path, params = {}, version = 0) {
   const [state, setState] = useState({ loading: true });
   const [turn, setTurn] = useState(0);
   const key = JSON.stringify(params);
 
   useEffect(() => {
+    if (!path) {
+      setState({});
+      return undefined;
+    }
     const stop = new AbortController();
     setState((old) => ({
       loading: true, data: old.path === path ? old.data : undefined, path,
@@ -25,7 +33,7 @@ export function useApi(path, params = {}) {
         if (!stop.signal.aborted) setState({ error, path });
       });
     return () => stop.abort();
-  }, [path, key, turn]);
+  }, [path, key, turn, version]);
 
   const reload = useCallback(() => setTurn((n) => n + 1), []);
   return { ...state, reload };
@@ -160,6 +168,52 @@ export const Level = ({ level }) => (
     <span aria-hidden="true">{ICONS[level]}</span> {level}
   </span>
 );
+
+const NOTES = { Normal: "In range", Above: "▲ Above range",
+  Below: "▼ Below range", Outside: "◆ Outside range",
+  Check: "◆ Check reading" };
+
+/** Where a value lies compared with its normal range. */
+export const RangeNote = ({ note }) => note && (
+  <span className={note === "Normal" ? "tag" : "tag outside"}>{NOTES[note]}</span>
+);
+
+const MOST_PAGES = 10;
+
+/** Saves all pages of a list, up to 1,000 rows, as a file. */
+export function Download({ path, params = {}, name }) {
+  const { run, busy, error } = useAction(async () => {
+    const rows = [];
+    let total = 0;
+    for (let page = 1; page <= MOST_PAGES; page += 1) {
+      const data = await get(path, { ...params, page, page_size: 100 });
+      rows.push(...data.items);
+      total = data.total;
+      if (rows.length >= total || !data.items.length) break;
+    }
+    if (!rows.length) {
+      toast("There is nothing to download.");
+      return;
+    }
+    // The first character tells Excel that the text is UTF-8.
+    const url = URL.createObjectURL(new Blob(["\ufeff", toCsv(rows)],
+      { type: "text/csv" }));
+    Object.assign(document.createElement("a"),
+      { href: url, download: `${name}.csv` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(rows.length < total
+      ? `Downloaded the first ${number(rows.length)} of ${number(total)} rows.`
+      : `Downloaded ${number(rows.length)} rows.`);
+  });
+  return (
+    <>
+      <button type="button" className="quiet" disabled={busy} onClick={run}>
+        <Icon name="download" />{busy ? "Preparing…" : "Download"}
+      </button>
+      <ErrorBox error={error} />
+    </>
+  );
+}
 
 export function Field({ label, hint, children }) {
   const id = useId();

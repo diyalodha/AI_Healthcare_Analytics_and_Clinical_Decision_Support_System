@@ -19,7 +19,8 @@ test("a doctor reviews a result and plans a follow-up", async (t) => {
 
   await dashboard(page);
   assert.deepEqual(await menu(page),
-    ["Dashboard", "Reviews", "Patients", "Lab", "Pharmacy", "Analytics", "My account"]);
+    ["Dashboard", "AI decision support", "Reviews", "Patients", "Appointments",
+      "Notifications", "Lab", "Pharmacy", "Analytics", "My account"]);
   await checkPage(page);
   const token = await getToken(username, PASSWORD);
   const { items, total } = await api("/risk-reviews", { token });
@@ -34,7 +35,7 @@ test("a doctor reviews a result and plans a follow-up", async (t) => {
 
   // The card shows what the API says.
   const [first] = items;
-  await page.goto(`${URL_BASE}/patients/${first.patient_id}`);
+  await page.goto(`${URL_BASE}/patients/${first.patient_id}?tab=risks`);
   const card = page.getByRole("article", { name: new RegExp(`^${first.name}$`, "i") });
   await card.waitFor();
   await checkPage(page);
@@ -70,8 +71,9 @@ test("a doctor's patient records", async (t) => {
   const token = await getToken(username, PASSWORD);
   const { items } = await api("/risk-reviews", { token });
   await page.goto(`${URL_BASE}/patients/${items.at(-1).patient_id}`);
-  for (const tab of ["Timeline", "Diagnoses", "Admissions", "Prescriptions",
-    "Lab results", "Vital signs", "Follow-ups"]) {
+  for (const tab of ["Overview", "Timeline", "Diagnoses", "Admissions",
+    "Prescriptions", "Lab results", "Vital signs", "Discharge summaries",
+    "Vaccinations", "Follow-ups", "Notes"]) {
     await page.getByRole("button", { name: tab, exact: true }).click();
     await checkPage(page);
   }
@@ -90,7 +92,7 @@ test("a doctor's patient records", async (t) => {
   for (const { patient_id: id } of items) {
     const { diseases } = await api(`/patients/${id}/risks`, { token });
     if (!diseases?.estimates.some((e) => e.level === "Low")) continue;
-    await page.goto(`${URL_BASE}/patients/${id}`);
+    await page.goto(`${URL_BASE}/patients/${id}?tab=risks`);
     await page.getByRole("button", { name: "Show the reasons" }).first().click();
     const low = page.locator(".risk", { has: page.locator(".level.low") }).first();
     await low.locator(".reasons, .muted").first().waitFor();
@@ -110,7 +112,7 @@ test("the body map and the what-if lab", async (t) => {
   const token = await getToken(username, PASSWORD);
   const [first] = (await api("/risk-reviews?risk=stroke", { token })).items;
   const path = `/patients/${first.patient_id}`;
-  await page.goto(URL_BASE + path);
+  await page.goto(`${URL_BASE}${path}?tab=risks`);
   await page.locator(".organ-list button", { hasText: "Stroke" }).click();
   await page.waitForFunction(() => document.activeElement.id === "risk-stroke");
 

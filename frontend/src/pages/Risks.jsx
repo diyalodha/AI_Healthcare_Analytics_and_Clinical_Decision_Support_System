@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 
 import { get, post } from "../api.js";
 import BodyMap from "../BodyMap.jsx";
@@ -8,19 +9,24 @@ import {
 } from "../components.jsx";
 import { toast } from "../feedback.jsx";
 import {
-  averageIn, comparedWithAverage, dayAndTime, percent, sentence,
+  averageIn, comparedWithAverage, dayAndTime, LEVELS, percent, sentence,
 } from "../format.js";
 import { FollowUpForm } from "./FollowUps.jsx";
 
 function ReviewForm({ estimate, onSaved, onCancel }) {
   const [comments, setComments] = useState("");
   const [helpful, setHelpful] = useState("");
+  const [level, setLevel] = useState(estimate.level);
+  const changed = level !== estimate.level;
   const { run, busy, error } = useAction(async (decision) => {
-    if (decision === "Rejected" && !comments.trim()) {
-      throw new Error("Please write why you reject this estimate.");
+    if (decision !== "Approved" && !comments.trim()) {
+      throw new Error(decision === "Rejected"
+        ? "Please write why you reject this estimate."
+        : "Please write why you change the level.");
     }
     await post(`/risk-reviews/${estimate.result_id}`, {
       decision, comments: comments.trim() || null,
+      level: decision === "Modified" ? level : null,
       explanation_helpful: helpful === "" ? null : helpful === "yes",
     });
     toast("Your review was saved.");
@@ -29,7 +35,16 @@ function ReviewForm({ estimate, onSaved, onCancel }) {
   return (
     <form className="inset" onSubmit={(event) => event.preventDefault()}>
       <h4>Your review</h4>
-      <Field label="Comment" hint="Required when you reject">{(props) => (
+      <Field label="Level that you find right">{(props) => (
+        <select {...props} value={level} onChange={(e) => setLevel(e.target.value)}>
+          {LEVELS.map((name) => (
+            <option key={name} value={name}>
+              {name}{name === estimate.level ? " (as estimated)" : ""}
+            </option>
+          ))}
+        </select>
+      )}</Field>
+      <Field label="Comment" hint="Required when you change the level or reject">{(props) => (
         <textarea {...props} rows="2" maxLength={2000} value={comments}
           onChange={(e) => setComments(e.target.value)} />
       )}</Field>
@@ -43,20 +58,25 @@ function ReviewForm({ estimate, onSaved, onCancel }) {
       )}</Field>
       <ErrorBox error={error} />
       <div className="buttons">
-        <button disabled={busy} onClick={() => run("Approved")}>Approve</button>
+        {changed ? (
+          <button disabled={busy} onClick={() => run("Modified")}>Save with my level</button>
+        ) : (
+          <button disabled={busy} onClick={() => run("Approved")}>Approve</button>
+        )}
         <button disabled={busy} className="quiet"
           onClick={() => run("Rejected")}>Reject</button>
         <button className="quiet" onClick={onCancel}>Cancel</button>
       </div>
       <small>
         A review is final. It records your opinion of the estimate and does
-        not add a diagnosis.
+        not add a diagnosis. If you approve or change the level, the patient can
+        see the level, but not your comment.
       </small>
     </form>
   );
 }
 
-function RiskCard({ patientId, estimate, me, onChange }) {
+export function RiskCard({ patientId, estimate, me, onChange }) {
   const [reasons, setReasons] = useState(estimate.reasons);
   const [form, setForm] = useState(null);      // "review" or "follow-up"
   const explain = useAction(async () => setReasons((await get(
@@ -73,7 +93,9 @@ function RiskCard({ patientId, estimate, me, onChange }) {
         <Level level={estimate.level} />
         {status && (
           <span className="status">
-            {status === "Pending" ? "Waiting for review" : status}
+            {status === "Pending" ? "Waiting for review"
+              : status === "Modified" ? `Changed to ${estimate.doctor_level} by a doctor`
+                : status}
           </span>
         )}
       </header>
@@ -136,6 +158,7 @@ export default function Risks({ patientId, me }) {
       return (
         <>
           <p className="note">{data.note}</p>
+          <p><Link to={`/decision-support?patient=${patientId}`}>Open in AI decision support, with next steps and history</Link></p>
           {!groups.length && (
             <p className="muted">
               There are no estimates. The patient may be under 18, have no

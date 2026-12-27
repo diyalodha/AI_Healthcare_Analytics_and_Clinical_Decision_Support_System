@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test \"src/**/*.test.js\"",
-    "e2e": "node --test \"e2e/**/*.test.js\""
+    "e2e": "node --test --test-concurrency=2 \"e2e/**/*.test.js\""
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^6.0.0",

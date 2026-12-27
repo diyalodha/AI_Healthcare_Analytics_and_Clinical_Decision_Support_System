@@ -7,9 +7,10 @@ import {
 } from "../components.jsx";
 import {
   changeIn, comparedWithAverage, day, dayAndTime, greeting, number, percent,
-  sentence,
+  sentence, today,
 } from "../format.js";
 import { ResultsByRisk } from "./Analytics.jsx";
+import { NextVisits } from "./Appointments.jsx";
 import { RISKS } from "./Reviews.jsx";
 
 function FollowUpList({ from, own, title = "Upcoming follow-ups" }) {
@@ -39,10 +40,12 @@ function OverdueFollowUps({ own }) {
   );
 }
 
-function DoctorDashboard() {
+function DoctorDashboard({ me }) {
   const waiting = useApi("/risk-reviews", { page_size: 5 });
   const patients = useApi("/patients", { page_size: 1 });
   const followUps = useApi("/follow-ups", { page_size: 5 });
+  const visits = useApi("/appointments",
+    { from: today(), to: today(), status: "Scheduled", page_size: 1 });
   return (
     <>
       <Loaded from={waiting}>{(data) => {
@@ -54,6 +57,7 @@ function DoctorDashboard() {
               <Tile name="Waiting for your review" icon="reviews" value={data.total} to="/reviews" />
               <Tile name="Of these, High" icon="alert" tone="rose" value={inLevel("High")} to="/reviews?level=High" />
               {patients.data && <Tile name="Your patients" icon="patients" tone="teal" value={patients.data.total} to="/patients" />}
+              {visits.data && <Tile name="Visits today" icon="calendar" tone="violet" value={visits.data.total} to="/appointments" />}
             </div>
             <div className="cards">
               <section className="card">
@@ -61,7 +65,7 @@ function DoctorDashboard() {
                 {data.items.length ? (
                   <ul className="list">{data.items.map((r) => (
                     <li key={r.result_id}>
-                      <Link to={`/patients/${r.patient_id}`}>{r.patient_name}</Link>
+                      <Link to={`/decision-support?patient=${r.patient_id}&risk=${r.risk}`}>{r.patient_name}</Link>
                       <Level level={r.level} />
                       <span>
                         {sentence(r.name)}: {percent(r.risk_percent)}, {
@@ -72,12 +76,15 @@ function DoctorDashboard() {
                 ) : <Empty>Nothing is waiting for a review.</Empty>}
                 <Link to="/reviews">All results waiting for review</Link>
               </section>
-              {data.counts.length > 0 && (
-                <section className="card">
-                  <ResultsByRisk caption="Waiting for your review, by risk"
-                    counts={data.counts.map((c) => ({ ...c, name: RISKS[c.risk] }))} />
-                </section>
-              )}
+              <div className="stack">
+                <NextVisits me={me} onlyToday />
+                {data.counts.length > 0 && (
+                  <section className="card">
+                    <ResultsByRisk caption="Waiting for your review, by risk"
+                      counts={data.counts.map((c) => ({ ...c, name: RISKS[c.risk] }))} />
+                  </section>
+                )}
+              </div>
             </div>
           </>
         );
@@ -239,7 +246,7 @@ export default function Dashboard({ me }) {
   return (
     <>
       <PageHead title={title}>{greeting()}, {me.full_name}. {about}</PageHead>
-      <Content />
+      <Content me={me} />
     </>
   );
 }

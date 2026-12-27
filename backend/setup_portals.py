@@ -10,7 +10,8 @@ It asks for the MySQL root password, then:
     2. adds the role "Patient", which may not open other people's records
     3. lets the API account add appointments, notifications, diagnoses,
        prescriptions, clinical notes and recommendations, and change only
-       the columns listed below. It can read which beds are occupied. It
+       the columns listed below. It can read which beds are occupied, and
+       allergies, vaccinations, discharge summaries and insurance. It
        cannot delete anything.
 
 No existing record is changed. It is safe to run again.
@@ -34,7 +35,11 @@ GRANTS = (
     f"INSERT, UPDATE (Diagnosis_Status, {SIGNED}) ON diagnoses",
     f"INSERT, UPDATE (Prescription_Status, {SIGNED}) ON prescriptions",
     "INSERT ON prescription_medications",
-    "SELECT ON beds",
+    f"UPDATE (Followup_Status, Outcome, Symptoms_Status, {SIGNED}) "
+    "ON patient_care_followup_map",
+    "SELECT ON beds", "SELECT ON patient_allergies",
+    "SELECT ON vaccination_history", "SELECT ON discharge_summary",
+    "SELECT ON insurance_providers", "SELECT ON patient_insurance_map",
     "SELECT, INSERT ON clinical_notes",
     "SELECT, INSERT ON clinical_decision_recommendations",
     "UPDATE (Department_ID, Availability_Status, Status, "
