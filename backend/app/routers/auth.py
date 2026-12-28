@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 
 from ..auth import (
-    COOKIE, AuditDep, LoggedInDep, SettingsDep, from_website,
+    COOKIE, AuditDep, CurrentUserDep, SettingsDep, from_website,
 )
 from ..dependencies import DatabaseDep
 from ..schemas import Me, PasswordChange, Token
@@ -55,12 +55,12 @@ def login(
     request: Request, response: Response,
 ):
     """Returns a token. The website gets it as a cookie instead."""
-    username = form.username.strip()[:100]
+    # Usernames have no spaces, so one typed by mistake is ignored.
+    username = "".join(form.username.split())[:100]
     account = db.fetch_one(
         """
         SELECT User_ID AS user_id, Password_Hash AS password_hash,
-               Record_Version AS version,
-               Password_Last_Changed IS NULL AS must_change_password
+               Record_Version AS version
         FROM users
         WHERE Username = %s AND Account_Status = 'Active'
           AND Is_Active = 1 AND Is_Deleted = 0
@@ -108,17 +108,16 @@ def login(
         "access_token": token,
         "token_type": "bearer",
         "expires_in_minutes": settings.token_minutes,
-        "must_change_password": account["must_change_password"],
     }
 
 
 @router.get("/me", response_model=Me)
-def me(user: LoggedInDep):
+def me(user: CurrentUserDep):
     return user
 
 
 @router.post("/logout", status_code=204)
-def logout(user: LoggedInDep, db: DatabaseDep, audit: AuditDep,
+def logout(user: CurrentUserDep, db: DatabaseDep, audit: AuditDep,
            response: Response):
     """Log out everywhere: all of this user's tokens stop working."""
     with db.transaction() as cursor:
@@ -135,7 +134,7 @@ def logout(user: LoggedInDep, db: DatabaseDep, audit: AuditDep,
 
 @router.post("/change-password", status_code=204)
 def change_password(
-    body: PasswordChange, user: LoggedInDep, db: DatabaseDep,
+    body: PasswordChange, user: CurrentUserDep, db: DatabaseDep,
     settings: SettingsDep, audit: AuditDep,
 ):
     """Change your own password. You need to log in again afterwards."""

@@ -1,17 +1,21 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { Field, Loaded, Pager, Table, useApi } from "../../components.jsx";
+import {
+  AgeField, Field, Loaded, Pager, Table, useApi,
+} from "../../components.jsx";
 
 /** Who is registered. The API sends an admin nothing medical. */
 export default function Directory() {
   const [query, setQuery] = useSearchParams();
   const navigate = useNavigate();
   const filters = {
-    search: query.get("search") ?? "", status: query.get("status") ?? "",
+    search: query.get("search") ?? "", age: query.get("age") ?? "",
+    status: query.get("status") ?? "",
     sort: query.get("sort") ?? "name",
   };
   const [text, setText] = useState(filters.search);
+  const [wanted, setWanted] = useState(filters.age);
   const patients = useApi("/patient-directory",
     { ...filters, page: query.get("page") ?? 1 });
   const change = (values) => setQuery(Object.fromEntries(
@@ -26,13 +30,14 @@ export default function Directory() {
       </p>
       <form className="filters" onSubmit={(event) => {
         event.preventDefault();
-        change({ search: text.trim() });
+        change({ search: text.trim(), age: wanted });
       }}>
-        <Field label="First or last name">{(props) => (
+        <Field label="Name">{(props) => (
           <input {...props} type="search" value={text} minLength={2}
-            maxLength={100} placeholder="At least 2 letters"
+            maxLength={100} placeholder="First, last or both"
             onChange={(e) => setText(e.target.value)} />
         )}</Field>
+        <AgeField value={wanted} onChange={setWanted} />
         <Field label="Status">{(props) => (
           <select {...props} value={filters.status}
             onChange={(e) => change({ status: e.target.value })}>

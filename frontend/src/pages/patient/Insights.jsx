@@ -1,3 +1,4 @@
+import { HundredPeople } from "../../charts.jsx";
 import { Empty, Level, Loaded, useApi } from "../../components.jsx";
 import { comparedWithAverage, day, percent, sentence } from "../../format.js";
 
@@ -22,6 +23,7 @@ export default function Insights() {
               <article key={i.risk} className="card step">
                 <header><h3>{sentence(i.name)}</h3><Level level={i.level} /></header>
                 <p>{MEANING[i.level]}</p>
+                {i.similar && <HundredPeople {...i} />}
                 <small>
                   {i.changed_by_doctor
                     ? "Your doctor set this level instead of the computer's."

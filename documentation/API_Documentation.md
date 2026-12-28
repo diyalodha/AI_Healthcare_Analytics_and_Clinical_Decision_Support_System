@@ -14,9 +14,10 @@ Authorization: Bearer <token>
 
 - The website does not see the token. It sends the header `X-Requested-With: website`, and then gets the token as a cookie that scripts and other websites cannot use.
 - A token lasts 30 minutes.
+- Spaces in the username are ignored.
 - Five wrong passwords lock the account for 15 minutes.
 - Logging out, changing a password or being deactivated ends all of that user's logins.
-- A temporary password set by an admin must be changed at first login.
+- The password set by an admin stays valid until the user or an admin changes it. It needs at least 8 characters.
 
 ## Roles
 
@@ -47,7 +48,7 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/auth/me` | Current user | Logged in |
 | POST | `/auth/logout` | Log out everywhere | Logged in |
 | POST | `/auth/change-password` | Change own password | Logged in |
-| GET | `/patients` | List patients; filter by `search`, `gender`, `risk_category`, `status`; `sort` by `name`, `born` or `city` | Doctor, Nurse |
+| GET | `/patients` | List patients; filter by `search` (first, last or full name), `age`, `gender`, `risk_category`, `status`; `sort` by `name`, `born` or `city` | Doctor, Nurse |
 | GET | `/patients/{patient_id}` | Patient details | Doctor, Nurse |
 | GET | `/patients/{patient_id}/admissions` | Admissions | Doctor, Nurse |
 | GET | `/patients/{patient_id}/diagnoses` | Diagnoses | Doctor, Nurse |
@@ -56,6 +57,7 @@ All paths except `/health` start with `/api/v1`.
 | GET | `/patients/{patient_id}/vital-signs` | Vital signs | Doctor, Nurse |
 | GET | `/patients/{patient_id}/risks` | All risk estimates; Medium and High disease results and readmission include reasons | Doctor, Nurse |
 | GET | `/patients/{patient_id}/risks/{disease}` | One disease estimate with its reasons, including Low | Doctor, Nurse |
+| GET | `/patients/{patient_id}/familiarity` | How many of the people the disease models learned from resemble the patient | Doctor, Nurse |
 | GET | `/patients/{patient_id}/what-if` | Disease estimates today, and with other inputs (`age`, `bmi`, `smoking`, `switched`); saves nothing | Doctor, Nurse |
 | GET | `/risk-reviews` | Results waiting for review, with counts; filter by `risk`, `level` | Doctor |
 | POST | `/risk-reviews/{result_id}` | Approve a result, reject it, or change its level | Doctor |
@@ -104,9 +106,9 @@ All paths except `/health` start with `/api/v1`.
 | POST | `/users` | Create an account | Admin |
 | PATCH | `/users/{user_id}` | Change the username or full name | Admin |
 | PATCH | `/users/{user_id}/status` | Activate or deactivate an account | Admin |
-| POST | `/users/{user_id}/reset-password` | Set a temporary password | Admin |
+| POST | `/users/{user_id}/reset-password` | Set a new password | Admin |
 | PATCH | `/doctors/{doctor_id}` | Change the department, availability or status of a doctor | Admin |
-| GET | `/patient-directory` | Name, age, city and status of patients, without medical or contact details; `search`, `status`, `sort` | Admin |
+| GET | `/patient-directory` | Name, age, city and status of patients, without medical or contact details; `search`, `age`, `status`, `sort` | Admin |
 | GET | `/roles` | What each role may do | Admin |
 | GET | `/system` | Database, table sizes and model files | Admin |
 | GET | `/audit-log` | Audit log; filter by `username`, `record_id`, `action_type`, `from` and `to` | Admin |
@@ -124,6 +126,8 @@ The risk estimates come from the trained models described in `AI_Model_Documenta
 - **Reviews:** a doctor approves, rejects or changes the level of each Medium or High result once; rejecting and changing need a comment. The decision is saved with the result and in `ai_feedback`. It never adds a diagnosis and never changes the estimate: a changed level is shown next to the model's own.
 - **Guideline steps** are fixed rules in `backend/app/guidelines.py`, each with a link to its source (USPSTF, AHA/ASA, GOLD, GINA, KDIGO, AHRQ). They are not AI output, and the patient sees them only after a doctor has accepted or changed them.
 - **No confidence value** is shown for one patient, because the models do not produce one. How reliable they are in general is under `/analytics/models`.
+- **`similar`** in an estimate says how many people in the test data had a similar estimate, and how many of them had the disease or were readmitted. It is `null` if the counts belong to another version of the model, and for a patient also if the doctor changed the level.
+- **Familiarity** warns when fewer than 30 of the people the models learned from resemble the patient. See `AI_Model_Documentation.md`.
 - **Reasons for Low estimates** are not saved, so the model works them out on request. If the patient's record has changed and the estimate no longer matches, the API returns 409 instead of wrong reasons. The API loads the models in the background when it starts, which takes a few seconds.
 - **Follow-ups** can be linked to the result that led to them with `result_id`.
 
@@ -170,6 +174,8 @@ If `frontend/dist` has been built, the API also serves the website at http://127
 | Timeline | Diagnoses, admissions, prescriptions and follow-ups in one list, newest first |
 | Trends | Charts of vital signs and of the most frequent lab tests, with the normal range recorded on the results |
 | AI decision support | Estimates, reasons, review, guideline steps, earlier runs and the doctor's feedback for one patient on one page |
+| Show as 100 people | Draws how many of 100 people with a similar estimate had the disease |
+| Does the model know patients like this? | Warns the doctor when the patient is unlike the people the model learned from |
 | Patient overview | Latest vital signs with a normal range and a small trend, lab results on their normal range, current medicines and allergies |
 | Health report | A page to print or save as a PDF |
 | Download | Saves a list as a CSV file, up to 1,000 rows, without internal numbers |
@@ -182,7 +188,7 @@ If `frontend/dist` has been built, the API also serves the website at http://127
 |---|---|
 | 400 | The request is not allowed, for example a wrong current password |
 | 401 | Not logged in, login failed, or the token is no longer valid |
-| 403 | The role does not allow this, or a temporary password must be changed |
+| 403 | The role does not allow this |
 | 404 | Not found, or the patient is not one of this doctor's patients |
 | 409 | The username or email is already in use, the patient already has a login, the time of a visit is taken, the result was already reviewed, or the reasons no longer match the patient's record |
 | 422 | Invalid input |

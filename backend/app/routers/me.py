@@ -78,7 +78,8 @@ def my_insights(patient: PatientDep, db: DatabaseDep, audit: AuditDep):
                 "average_percent": AVERAGE.search(
                     found["reasons"]["explanation"]).group(1),
                 "changed_by_doctor": bool(changed),
-                "estimated_at": group["estimated_at"]})
+                "estimated_at": group["estimated_at"],
+                "similar": None if changed else found["similar"]})
     rules = {rule.key: rule for rule in RULES}
     steps = [
         {**row, "source": rules[row["key"]].source,

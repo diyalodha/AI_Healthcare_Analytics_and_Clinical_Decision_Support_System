@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from backend.app.auth import Audit, logged_in_user
 from backend.app.config import Settings, get_settings
 from backend.app.database import DatabaseBusy, get_database
-from backend.app.dependencies import starts_with
+from backend.app.dependencies import has_name, starts_with
 from backend.app.main import app
 from backend.app.schemas import NewUser
 from backend.app.security import (
@@ -23,11 +23,13 @@ PATIENT = "11111111-1111-4111-8111-111111111111"
 SETTINGS = Settings(_env_file=None, auth_secret="x" * 40)
 PATIENT_PATHS = [f"/api/v1/patients/{PATIENT}{suffix}" for suffix in (
     "", "/admissions", "/diagnoses", "/prescriptions", "/lab-results",
-    "/vital-signs", "/risks", "/risks/stroke", "/what-if", "/follow-ups",
+    "/vital-signs", "/risks", "/risks/stroke", "/what-if", "/familiarity",
+    "/follow-ups",
     "/allergies", "/vaccinations", "/discharge-summaries", "/notes",
     "/prediction-history", "/suggestions",
 )]
-STAFF_ONLY = ("", "/risks", "/risks/stroke", "/what-if", "/notes",
+STAFF_ONLY = ("", "/risks", "/risks/stroke", "/what-if", "/familiarity",
+              "/notes",
               "/prediction-history", "/suggestions")
 
 
@@ -99,6 +101,18 @@ def test_user_input_is_never_put_into_sql(client_with):
     for sql, params in database.queries:
         assert attack not in sql
         assert any(attack in value for value in params)
+
+
+def test_search_by_full_name():
+    one, params = has_name("p", " Rao ")
+    assert one.count("LIKE") == 2 and params == ["Rao%"] * 2
+    for text in ("Asha Rao", "Rao, Asha"):
+        sql, params = has_name("p", text)
+        assert sql.count("%s") == len(params) == 6
+        pairs = {tuple(params[i:i + 2]) for i in range(0, 6, 2)}
+        assert {("Asha%", "Rao%"), ("Rao%", "Asha%")} <= pairs
+    sql, params = has_name("p", ",,")
+    assert sql.count("%s") == len(params) == 2
 
 
 def test_search_treats_wildcards_as_text():
@@ -262,14 +276,6 @@ def test_only_admins_manage_users(client_with, role):
                               json={}).status_code == 403
 
 
-def test_temporary_password_must_be_changed_first(client_with):
-    user = make_user("Nurse", must_change_password=True)
-    client = client_with(FakeDatabase(), user)
-    assert client.get("/api/v1/patients").status_code == 403
-    assert client.get("/api/v1/doctors").status_code == 403
-    assert client.get("/api/v1/auth/me").status_code == 200
-
-
 def test_doctor_list_is_limited_to_own_patients(client_with):
     database = FakeDatabase()
     client_with(database, make_user("Doctor", "doctor-1")).get(
@@ -281,14 +287,14 @@ def test_doctor_list_is_limited_to_own_patients(client_with):
 
 @pytest.mark.parametrize("change", [
     {"username": "a"}, {"username": "has space"}, {"role": "Superuser"},
-    {"temporary_password": "short"}, {"role": "Doctor"},
+    {"password": "short"}, {"role": "Doctor"},
     {"doctor_id": PATIENT}, {"email": "not-an-email"},
     {"role": "Patient"}, {"patient_id": PATIENT},
     {"full_name": "   "},
 ])
 def test_invalid_new_users(client_with, change):
     body = {"username": "nurse1", "full_name": "N", "role": "Nurse",
-            "temporary_password": "long-enough-password"}
+            "password": "long-enough-password"}
     response = client_with(FakeDatabase(), make_user("Admin")).post(
         "/api/v1/users", json=body | change)
     assert response.status_code == 422
@@ -338,7 +344,7 @@ def test_website_never_answers_for_the_api(tmp_path):
 
 def test_full_name_is_trimmed():
     user = NewUser(username="nurse1", full_name="  Priya Sharma ",
-                   role="Nurse", temporary_password="long-enough-password")
+                   role="Nurse", password="long-enough-password")
     assert user.full_name == "Priya Sharma"
 
 

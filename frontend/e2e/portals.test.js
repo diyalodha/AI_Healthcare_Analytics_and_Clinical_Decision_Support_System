@@ -4,7 +4,7 @@ import test from "node:test";
 
 import {
   ADMIN, ADMIN_PASSWORD, api, checkPage, follow, getToken, heading, logIn,
-  menu, newUser, PASSWORD, start, TEMPORARY, URL_BASE, useBrowser, visitor,
+  menu, newUser, PASSWORD, start, URL_BASE, useBrowser, visitor,
 } from "./helpers.js";
 
 useBrowser();
@@ -129,6 +129,12 @@ test("the decision support centre, and what the patient sees of it", async (t) =
     await checkPage(page);
   }
 
+  await page.getByRole("heading", { name: "Does the model know patients like this?" })
+    .waitFor();
+  await card.getByText("Show as 100 people").click();
+  await card.getByText(/of 100 people with a similar estimate/).waitFor();
+  await checkPage(page);
+
   await follow(patientPage, "Health insights");
   await patientPage.getByText("Your doctor set this level").waitFor();
   if (step) await patientPage.getByText(step.action).waitFor();
@@ -199,6 +205,40 @@ test("a doctor adds to a record, and a patient asks for more", async (t) => {
   await page.getByRole("button", { name: "Add a prescription" }).waitFor();
 });
 
+test("a patient sees an approved estimate as 100 people", async (t) => {
+  const { page, row, token } = await pair(t);
+  await api(`/risk-reviews/${row.result_id}`, { method: "POST", token,
+    body: { decision: "Approved" } });
+  await follow(page, "Health insights");
+  await page.getByText(/of 100 people with a similar estimate/).waitFor();
+  assert.equal(await page.locator(".hundred path").count(), 100);
+  await checkPage(page);
+});
+
+test("typing mistakes in the login, and finding one patient by age", async (t) => {
+  const page = await visitor(t);
+  await page.goto(URL_BASE);
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill(ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Show" }).click();
+  assert.equal(await password.getAttribute("type"), "text");
+  await checkPage(page);
+  await logIn(page, ` ${ADMIN.slice(0, 4)} ${ADMIN.slice(4)}`, ADMIN_PASSWORD);
+  await follow(page, "Patient directory");
+  await heading(page, "Patient directory");     // the dashboard has a table too
+  const cells = page.locator("tbody tr").first().locator("td");
+  const [name, years] = [await cells.nth(0).innerText(), await cells.nth(1).innerText()];
+  await page.getByLabel("Name", { exact: true }).fill(name.split(", ").reverse().join(" "));
+  await page.getByLabel("Age", { exact: true }).fill(years);
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.waitForFunction(([who, age]) => {
+    const rows = [...document.querySelectorAll("tbody tr")];
+    return location.search.includes("age=") && rows.length
+      && rows.every((r) => r.cells[0].textContent === who && r.cells[1].textContent === age);
+  }, [name, years]);
+  await checkPage(page);
+});
+
 test("an admin creates a login for a patient", async (t) => {
   const page = await visitor(t);
   await logIn(page, ADMIN, ADMIN_PASSWORD);
@@ -207,7 +247,7 @@ test("an admin creates a login for a patient", async (t) => {
   await page.getByRole("heading", { name: /^Login for the patient/ }).waitFor();
   const username = `patient-${process.pid}`;
   await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Temporary password").fill(TEMPORARY);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await checkPage(page);
   await page.getByRole("button", { name: "Create user" }).click();
   await page.getByText(`${username} was created`).waitFor();

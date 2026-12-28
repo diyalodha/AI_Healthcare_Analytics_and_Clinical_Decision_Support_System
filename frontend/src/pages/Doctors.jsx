@@ -72,7 +72,7 @@ export default function Doctors() {
             event.preventDefault();
             change({ search: text.trim() });
           }}>
-            <Field label="First or last name">{(props) => (
+            <Field label="Name">{(props) => (
               <input {...props} type="search" value={text} minLength={2}
                 maxLength={100} placeholder="At least 2 letters"
                 onChange={(e) => setText(e.target.value)} />

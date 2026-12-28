@@ -217,6 +217,16 @@ class Reasons(BaseModel):
     contributions: dict[str, float]
 
 
+class SimilarPeople(BaseModel):
+    """People of the real test data with an estimate in the same range, and
+    how many of them had the disease or were readmitted."""
+
+    from_percent: float
+    to_percent: float | None
+    people: int
+    had_it: int
+
+
 class RiskEstimate(BaseModel):
     """Low disease estimates have no result_id and need no review."""
 
@@ -230,6 +240,7 @@ class RiskEstimate(BaseModel):
     review_comments: str | None = None
     # Set if the doctor chose another level than the model.
     doctor_level: RiskLevel | None = None
+    similar: SimilarPeople | None = None
 
 
 class RiskGroup(BaseModel):
@@ -246,6 +257,43 @@ class PatientRisks(BaseModel):
     note: str = RISK_NOTE
     diseases: RiskGroup | None
     readmission: RiskGroup | None
+
+
+class SimilarDiseases(BaseModel):
+    """People with the same other diseases, for one estimate."""
+
+    risk: DiseaseKey
+    name: str
+    people: int
+
+
+class TestedEstimates(BaseModel):
+    """Cases that the models expected in the test data, and real ones."""
+
+    estimates: int
+    expected: int
+    real: int
+
+
+class Familiarity(BaseModel):
+    """How many people like this patient the disease models learned from."""
+
+    note: str = (
+        "The models learned from adults in the USA who answered a health "
+        "survey in 2023. Other countries and hospitals may differ, however "
+        "many similar people there are.")
+    learned_from: int
+    # Same age group, sex, smoking and BMI class.
+    same_person: int
+    bmi: str
+    smoking: str
+    # Same age band and other diseases.
+    ages: str
+    same_diseases: list[SimilarDiseases]
+    # With fewer people than this, the estimates were less reliable.
+    few: int
+    tested_few: TestedEstimates
+    tested_enough: TestedEstimates
 
 
 class WhatIfInputs(BaseModel):
@@ -656,6 +704,7 @@ class Insight(BaseModel):
     average_percent: float
     changed_by_doctor: bool
     estimated_at: datetime
+    similar: SimilarPeople | None = None
 
 
 class NextStep(BaseModel):
@@ -955,7 +1004,7 @@ class SystemStatus(BaseModel):
 # Login and users
 # ------------------------------------------------------------
 
-NewPassword = Annotated[SecretStr, Field(min_length=12, max_length=128)]
+NewPassword = Annotated[SecretStr, Field(min_length=8, max_length=128)]
 Username = Annotated[str, Field(pattern=r"^[A-Za-z0-9._-]{3,50}$")]
 FullName = Annotated[str, StringConstraints(
     strip_whitespace=True, min_length=1, max_length=150)]
@@ -966,7 +1015,6 @@ class Token(BaseModel):
     access_token: str | None
     token_type: str
     expires_in_minutes: int
-    must_change_password: bool
 
 
 class Me(BaseModel):
@@ -978,7 +1026,6 @@ class Me(BaseModel):
     role: str
     doctor_id: str | None
     patient_id: str | None
-    must_change_password: bool
     can_view_patients: bool
     can_manage_users: bool
     can_view_risks: bool
@@ -991,7 +1038,7 @@ class PasswordChange(BaseModel):
 
 
 class PasswordReset(BaseModel):
-    temporary_password: NewPassword
+    password: NewPassword
 
 
 class UserStatus(BaseModel):
@@ -1002,7 +1049,7 @@ class NewUser(BaseModel):
     username: Username
     full_name: FullName
     role: RoleName
-    temporary_password: NewPassword
+    password: NewPassword
     email: Annotated[
         str | None, Field(max_length=150, pattern=r"^[^@\s]+@[^@\s]+$")
     ] = None
@@ -1045,7 +1092,6 @@ class User(BaseModel):
     patient_id: str | None
     account_status: str | None
     last_login: datetime | None
-    must_change_password: bool
     is_locked: bool
 
 

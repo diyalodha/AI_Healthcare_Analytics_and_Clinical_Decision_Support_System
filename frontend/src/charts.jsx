@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import {
-  axisTop, day, monthName, number, percent, reasonList, sentence,
+  asHundred, axisTop, day, monthName, number, percent, reasonList, sentence,
 } from "./format.js";
 
 /** How much each input raised (right) or lowered (left) one estimate. */
@@ -142,6 +142,29 @@ export function RiskRing({ risk, average, level }) {
       </svg>
       <strong>{percent(risk)}</strong>
     </div>
+  );
+}
+
+/** 100 people with a similar estimate; the coloured ones had the disease. */
+export function HundredPeople({ risk, name, level, similar }) {
+  const { count, range, text } = asHundred(risk, name, similar);
+  return (
+    <figure className="hundred">
+      <svg viewBox="0 0 200 65" aria-hidden="true">
+        {Array.from({ length: 100 }, (_, i) => (
+          <path key={i} className={i < count ? level.toLowerCase() : undefined}
+            transform={`translate(${10 * (i % 20)} ${13 * Math.floor(i / 20)})`}
+            d="M5 .8a2 2 0 1 1 0 4a2 2 0 1 1 0-4zM1.8 11.5v-3a2.6 2.6 0 0 1 2.6-2.6h1.2a2.6 2.6 0 0 1 2.6 2.6v3z" />
+        ))}
+      </svg>
+      <figcaption>
+        <strong>{text}</strong>
+        <small>
+          Counted among {number(similar.people)} real people the model had
+          never seen, with an estimate of {range}.
+        </small>
+      </figcaption>
+    </figure>
   );
 }
 

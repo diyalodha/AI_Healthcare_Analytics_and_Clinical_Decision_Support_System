@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router";
 
 import { get, patch, post } from "../api.js";
 import {
-  ErrorBox, Field, Loaded, Pager, Table, useAction, useApi,
+  ErrorBox, Field, Loaded, Pager, PasswordInput, Table, useAction, useApi,
 } from "../components.jsx";
 import { confirm, toast } from "../feedback.jsx";
 import { dayAndTime } from "../format.js";
@@ -11,9 +11,9 @@ import { dayAndTime } from "../format.js";
 const ROLES = ["Doctor", "Nurse", "Data Analyst", "Admin"];
 const NAME_RULE = "3 to 50 letters, numbers, dots, dashes or underscores";
 
-const Text = ({ label, hint, value, onChange, ...rest }) => (
+const Text = ({ label, hint, value, onChange, input: Input = "input", ...rest }) => (
   <Field label={label} hint={hint}>{(props) => (
-    <input {...props} {...rest} value={value}
+    <Input {...props} {...rest} value={value}
       onChange={(e) => onChange(e.target.value)} />
   )}</Field>
 );
@@ -65,7 +65,7 @@ function DoctorPicker({ value, onChange }) {
 function NewUser({ patient, onSaved, onCancel }) {
   const [values, setValues] = useState({
     username: "", full_name: patient?.name ?? "",
-    role: patient ? "Patient" : "Doctor", temporary_password: "",
+    role: patient ? "Patient" : "Doctor", password: "",
     doctor_id: "",
   });
   const set = (name) => (value) => setValues({ ...values, [name]: value });
@@ -77,8 +77,7 @@ function NewUser({ patient, onSaved, onCancel }) {
     const user = await post("/users",
       { ...values, doctor_id: isDoctor ? values.doctor_id : null,
         patient_id: patient?.id ?? null });
-    onSaved(`${user.username} was created. Give them the temporary password; `
-      + "they choose their own at first login.");
+    onSaved(`${user.username} was created and can log in with this password.`);
   });
   return (
     <form className="card narrow" onSubmit={(event) => {
@@ -109,10 +108,10 @@ function NewUser({ patient, onSaved, onCancel }) {
       <Text label="Username" hint={NAME_RULE} required autoComplete="off"
         pattern="[A-Za-z0-9._\-]{3,50}" value={values.username}
         onChange={set("username")} />
-      <Text label="Temporary password" hint="At least 12 characters" required
-        type="password" autoComplete="new-password" minLength={12}
-        maxLength={128} value={values.temporary_password}
-        onChange={set("temporary_password")} />
+      <Text label="Password" hint="At least 8 characters" required
+        input={PasswordInput} autoComplete="new-password" minLength={8}
+        maxLength={128} value={values.password}
+        onChange={set("password")} />
       <ErrorBox error={error} />
       <div className="buttons">
         <button disabled={busy}>{busy ? "Creating…" : "Create user"}</button>
@@ -136,10 +135,10 @@ function EditUser({ user, me, onSaved, onCancel }) {
   const reset = useAction(async () => {
     if (!await confirm({
       title: "Reset this password?", action: "Reset password",
-      text: `${user.username} is logged out and must use the temporary password once.`,
+      text: `${user.username} is logged out and uses the new password from now on.`,
     })) return;
-    await post(`${url}/reset-password`, { temporary_password: password });
-    onSaved(`${user.username} has a new temporary password.`);
+    await post(`${url}/reset-password`, { password });
+    onSaved(`${user.username} has a new password.`);
   });
   const status = useAction(async () => {
     if (active && !await confirm({
@@ -179,9 +178,9 @@ function EditUser({ user, me, onSaved, onCancel }) {
             reset.run();
           }}>
             <h4>Reset password</h4>
-            <Text label="New temporary password" required type="password"
-              hint="At least 12 characters. This also unlocks the account."
-              autoComplete="new-password" minLength={12} maxLength={128}
+            <Text label="New password" required input={PasswordInput}
+              hint="At least 8 characters. This also unlocks the account."
+              autoComplete="new-password" minLength={8} maxLength={128}
               value={password} onChange={setPassword} />
             <ErrorBox error={reset.error} />
             <button className="quiet" disabled={reset.busy}>Reset password</button>
@@ -234,7 +233,7 @@ export default function Users({ me }) {
             ["Full name", (u) => u.full_name],
             ["Role", (u) => u.role],
             ["Status", (u) => (u.is_locked ? "Locked for now"
-              : u.must_change_password && u.account_status === "Active"
+              : !u.last_login && u.account_status === "Active"
                 ? "Waiting for first login" : u.account_status)],
             ["Last login (UTC)", (u) => dayAndTime(u.last_login) || null],
             ["Change", (u) => (

@@ -21,9 +21,10 @@ from ..auth import (
 from ..dependencies import (
     DatabaseDep, PageDep, PatientIdDep, not_deleted, own_patients,
 )
+from .. import people
 from ..notify import tell_patient
 from ..schemas import (
-    DiseaseKey, FollowUp, NewFollowUp, Page, PatientRisks, Review,
+    DiseaseKey, Familiarity, FollowUp, NewFollowUp, Page, PatientRisks, Review,
     ReviewList, ReviewSaved, RiskEstimate, RiskKey, UpcomingFollowUp,
     WhatIf,
 )
@@ -133,6 +134,7 @@ def as_estimate(row: dict, levels: dict) -> dict:
         "review_status": "Modified" if status in MODIFIED else status,
         "review_comments": row["review_comments"],
         "doctor_level": levels.get((row["session_id"], name)),
+        "similar": people.with_such_an_estimate(risk, row["risk_percent"]),
     }
 
 
@@ -164,7 +166,8 @@ def disease_estimates(db, patient_id: str) -> dict | None:
         key = BY_WORDING[wording]
         estimates.append(detailed.get(key) or {
             "risk": key, "name": wording, "risk_percent": float(percent),
-            "level": level})
+            "level": level,
+            "similar": people.with_such_an_estimate(key, float(percent))})
     return {**session, "estimates": estimates}
 
 
@@ -260,6 +263,32 @@ def disease_risk(patient_id: PatientIdDep, disease: DiseaseKey,
         estimate["reasons"] = low_reasons(
             db, patient_id, disease, group, estimate)
     return estimate
+
+
+@router.get("/patients/{patient_id}/familiarity",
+            response_model=Familiarity, dependencies=CAN_VIEW)
+def familiarity(patient_id: PatientIdDep, db: DatabaseDep):
+    """How many people like this patient the disease models learned from."""
+    scoring = scoring_tools()
+    patients, known = model_inputs(db, patient_id, scoring)
+    x, _ = scoring.disease_inputs(
+        scoring.with_diseases(patients, known), date.today(),
+        scoring.saved_models()[1])
+    if x.empty:
+        raise HTTPException(404, "The models cannot score this patient.")
+    row = x.iloc[0]
+    found = people.like_this_patient(row, list(scoring.DISEASES))
+    if not found:
+        raise HTTPException(
+            503, "Not available yet: run backend.ml.compare_people.")
+    same, tested = found.pop("same_diseases"), found.pop("tested")
+    return {
+        **found, "smoking": row["Smoking"],
+        "same_diseases": [
+            {"risk": key, "name": wording, "people": same[name]}
+            for key, (_, wording, name) in DISEASES.items() if name in same],
+        "tested_few": tested["few"], "tested_enough": tested["enough"],
+    }
 
 
 @router.get("/patients/{patient_id}/what-if", response_model=WhatIf,

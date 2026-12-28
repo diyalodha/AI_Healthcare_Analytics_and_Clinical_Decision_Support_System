@@ -1877,8 +1877,9 @@ Rows: 1
 | Full_Name | varchar(150) | NO |  |  |
 | Phone | varchar(20) | YES |  |  |
 | Doctor_ID | char(36) | YES | MUL | doctors.Doctor_ID |
+| Patient_ID | char(36) | YES | UNI | patients.Patient_ID |
 | Employee_ID | varchar(30) | YES | UNI |  |
-| User_Type | enum('Doctor','Admin','Nurse','Receptionist','Lab Technician','Pharmacist','Researcher','Data Analyst','AI_System') | YES | MUL |  |
+| User_Type | enum('Doctor','Admin','Nurse','Receptionist','Lab Technician','Pharmacist','Researcher','Data Analyst','AI_System','Patient') | YES | MUL |  |
 | Role_Name | varchar(100) | YES | MUL | roles.Role_Name |
 | Department | varchar(100) | YES |  |  |
 | Designation | varchar(100) | YES |  |  |

@@ -39,12 +39,8 @@ def main() -> int:
         name = f"load-{uuid4().hex[:10]}"
         http.post("/users", headers=admin, json={
             "username": name, "full_name": "Load Test", "role": role,
-            "temporary_password": "temporary-password",
+            "password": PASSWORD,
             "doctor_id": doctor, "patient_id": patient}).raise_for_status()
-        http.post("/auth/change-password",
-                  headers=log_in(name, "temporary-password"),
-                  json={"current_password": "temporary-password",
-                        "new_password": PASSWORD}).raise_for_status()
         return log_in(name, PASSWORD)
 
     # Each doctor's own patients, to notice answers that get mixed up.

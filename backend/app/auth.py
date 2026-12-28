@@ -49,7 +49,6 @@ class CurrentUser:
     full_name: str
     role: str
     doctor_id: str | None
-    must_change_password: bool
     can_view_patients: bool
     can_manage_users: bool
     can_view_risks: bool
@@ -68,7 +67,6 @@ def load_user(db: Database, user_id: str, version: int) -> CurrentUser | None:
         SELECT u.User_ID AS user_id, u.Username AS username,
                u.Full_Name AS full_name, u.Role_Name AS role,
                u.Doctor_ID AS doctor_id, u.Patient_ID AS patient_id,
-               u.Password_Last_Changed IS NULL AS must_change_password,
                COALESCE(r.Can_View_Patient_Data, 0) AS can_view_patients,
                COALESCE(r.Can_Manage_Users, 0) AS can_manage_users,
                COALESCE(r.Can_View_AI_Predictions, 0) AS can_view_risks,
@@ -84,8 +82,8 @@ def load_user(db: Database, user_id: str, version: int) -> CurrentUser | None:
     )
     if not row:
         return None
-    for name in ("must_change_password", "can_view_patients",
-                 "can_manage_users", "can_view_risks", "can_review_risks"):
+    for name in ("can_view_patients", "can_manage_users", "can_view_risks",
+                 "can_review_risks"):
         row[name] = bool(row[name])
     return CurrentUser(**row)
 
@@ -104,17 +102,7 @@ def logged_in_user(
     return user
 
 
-# For the few actions allowed before a temporary password is replaced.
-LoggedInDep = Annotated[CurrentUser, Depends(logged_in_user)]
-
-
-def current_user(user: LoggedInDep) -> CurrentUser:
-    if user.must_change_password:
-        raise HTTPException(403, "Change your temporary password first.")
-    return user
-
-
-CurrentUserDep = Annotated[CurrentUser, Depends(current_user)]
+CurrentUserDep = Annotated[CurrentUser, Depends(logged_in_user)]
 
 
 class Audit:

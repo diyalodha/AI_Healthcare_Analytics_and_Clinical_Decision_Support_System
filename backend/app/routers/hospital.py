@@ -125,7 +125,7 @@ def alerts(user: CurrentUserDep, db: DatabaseDep):
             f"""
             SELECT COALESCE(SUM(u.Account_Locked_Until > UTC_TIMESTAMP()), 0)
                        AS locked,
-                   COALESCE(SUM(u.Password_Last_Changed IS NULL), 0) AS new
+                   COALESCE(SUM(u.Last_Login IS NULL), 0) AS new
             FROM users u
             WHERE u.Account_Status = 'Active' AND {not_deleted('u')}
             """)

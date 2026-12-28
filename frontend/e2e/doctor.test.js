@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {
   api, checkPage, dashboard, follow, getToken, heading, logIn, menu, newUser,
-  PASSWORD, replacePassword, TEMPORARY, URL_BASE, useBrowser, visitor,
+  PASSWORD, URL_BASE, useBrowser, visitor,
 } from "./helpers.js";
 
 useBrowser();
@@ -11,12 +11,7 @@ useBrowser();
 test("a doctor reviews a result and plans a follow-up", async (t) => {
   const page = await visitor(t);
   const username = await newUser("Doctor");
-  await logIn(page, username, TEMPORARY);
-  await page.getByText("Choose your own password").waitFor();
-  await replacePassword(page, "something-different");
-  await page.getByText("do not match").waitFor();
-  await replacePassword(page);
-
+  await logIn(page, username, PASSWORD);
   await dashboard(page);
   assert.deepEqual(await menu(page),
     ["Dashboard", "AI decision support", "Reviews", "Patients", "Appointments",
@@ -65,8 +60,7 @@ test("a doctor reviews a result and plans a follow-up", async (t) => {
 test("a doctor's patient records", async (t) => {
   const page = await visitor(t);
   const username = await newUser("Doctor");
-  await logIn(page, username, TEMPORARY);
-  await replacePassword(page);
+  await logIn(page, username, PASSWORD);
   await dashboard(page);
   const token = await getToken(username, PASSWORD);
   const { items } = await api("/risk-reviews", { token });
@@ -106,8 +100,7 @@ test("a doctor's patient records", async (t) => {
 test("the body map and the what-if lab", async (t) => {
   const page = await visitor(t);
   const username = await newUser("Doctor");
-  await logIn(page, username, TEMPORARY);
-  await replacePassword(page);
+  await logIn(page, username, PASSWORD);
   await dashboard(page);
   const token = await getToken(username, PASSWORD);
   const [first] = (await api("/risk-reviews?risk=stroke", { token })).items;
@@ -147,12 +140,30 @@ test("the body map and the what-if lab", async (t) => {
 test("logging out elsewhere ends this login too", async (t) => {
   const page = await visitor(t);
   const username = await newUser("Doctor");
-  await logIn(page, username, TEMPORARY);
-  await replacePassword(page);
+  await logIn(page, username, PASSWORD);
   await dashboard(page);
   await checkPage(page);
   const token = await getToken(username, PASSWORD);
   await api("/auth/logout", { token, method: "POST" });
   await follow(page, "Patients");
   await page.getByText("Your login has ended").waitFor();
+});
+
+test("changing the own password is possible, but never required", async (t) => {
+  const page = await visitor(t);
+  const username = await newUser("Doctor");
+  await logIn(page, username, PASSWORD);
+  await dashboard(page);
+  await follow(page, "My account");
+  const change = async (repeat) => {
+    await page.getByLabel("Current password").fill(PASSWORD);
+    await page.getByLabel("New password", { exact: true }).fill("eight888");
+    await page.getByLabel("Repeat the new password").fill(repeat);
+    await page.getByRole("button", { name: "Change password" }).click();
+  };
+  await change("eight889");
+  await page.getByText("do not match").waitFor();
+  await change("eight888");
+  await page.getByText("Your password was changed").waitFor();
+  assert.ok(await getToken(username, "eight888"));
 });

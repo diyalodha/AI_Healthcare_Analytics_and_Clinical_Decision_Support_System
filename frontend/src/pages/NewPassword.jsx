@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { logIn, post } from "../api.js";
-import { ErrorBox, Field, useAction } from "../components.jsx";
+import { ErrorBox, Field, PasswordInput, useAction } from "../components.jsx";
 
 /** Changing a password ends every login, so this logs in again. */
 export default function NewPassword({ username, onDone }) {
@@ -19,8 +19,8 @@ export default function NewPassword({ username, onDone }) {
     onDone();
   });
   const input = (name, autoComplete) => (props) => (
-    <input {...props} type="password" required autoComplete={autoComplete}
-      minLength={name === "current" ? undefined : 12} maxLength={128}
+    <PasswordInput {...props} required autoComplete={autoComplete}
+      minLength={name === "current" ? undefined : 8} maxLength={128}
       value={values[name]}
       onChange={(e) => setValues({ ...values, [name]: e.target.value })} />
   );
@@ -30,7 +30,7 @@ export default function NewPassword({ username, onDone }) {
       run();
     }}>
       <Field label="Current password">{input("current", "current-password")}</Field>
-      <Field label="New password" hint="At least 12 characters">
+      <Field label="New password" hint="At least 8 characters. It does not expire">
         {input("next", "new-password")}</Field>
       <Field label="Repeat the new password">{input("repeat", "new-password")}</Field>
       <ErrorBox error={error} />

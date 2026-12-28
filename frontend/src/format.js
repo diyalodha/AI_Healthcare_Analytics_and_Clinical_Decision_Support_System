@@ -133,6 +133,19 @@ export function vitalNote(record, keys) {
   return outside.size === 1 ? [...outside][0] : "Outside";
 }
 
+/** What happened to people with a similar estimate, as 100 people. */
+export function asHundred(risk, name, similar) {
+  const { from_percent: from, to_percent: to } = similar;
+  const count = Math.round(100 * similar.had_it / similar.people);
+  const what = risk === "readmission"
+    ? "were back in hospital within 30 days" : `had ${name}`;
+  let range = `${from}% to ${to}%`;
+  if (!from) range = `below ${to}%`;
+  if (to === null) range = `${from}% or more`;
+  return { count, range,
+    text: `${count || "Fewer than 1"} of 100 people with a similar estimate ${what}.` };
+}
+
 /** The newest result of each test, those outside their range first. */
 export function latestTests(results) {
   const newest = new Map();

@@ -1,6 +1,6 @@
-# AI-Powered Intelligent Healthcare Analytics & Clinical Decision Support Platform
+# Sahetu: AI-Powered Intelligent Healthcare Analytics & Clinical Decision Support Platform
 
-An AI-powered healthcare analytics and clinical decision support platform designed to organize healthcare data, support clinical analysis, and provide data-driven insights using machine learning, deep learning, and explainable AI.
+A website for doctors, nurses, patients and hospital staff that estimates the risk of seven diseases and of hospital readmission, shows the reasons behind each estimate, and leaves the decision to the doctor. The models are trained on real public health data; the patients in the database are synthetic.
 
 **Project Type:** Final Year Major Project  
 **Domain:** Healthcare Analytics | Artificial Intelligence | Machine Learning | Clinical Decision Support
@@ -9,69 +9,49 @@ An AI-powered healthcare analytics and clinical decision support platform design
 
 ## Overview
 
-The **AI-Powered Intelligent Healthcare Analytics & Clinical Decision Support Platform** aims to integrate healthcare data management, analytics, and AI-driven decision support into a unified system.
+The system is called **Sahetu** (सहेतु), Sanskrit for “having a reason”, because every estimate comes with the reasons behind it.
 
-The project combines a Python-based backend, a MySQL database, and AI technologies to support healthcare data processing, disease risk analysis, clinical insights, and explainable predictions.
+The platform brings patient records, hospital analytics and AI-supported decisions together in one system. It combines a React website, a FastAPI backend, a MySQL database with 25.7 million rows, and eight machine learning models.
 
-The platform is designed to demonstrate how artificial intelligence and data analytics can assist healthcare professionals in interpreting patient-related information and making informed decisions. It is intended as an academic project and does not replace professional medical judgment.
+It shows how data analysis can help healthcare professionals interpret patient information. It is an academic project and does not replace professional medical judgment.
+
+![AI decision support for one patient](documentation/Images/ai_decision_support.png)
 
 ## Key Features
 
-- **Healthcare Data Management:** Structured storage and organization of healthcare-related information using MySQL.
-- **Healthcare Analytics:** Data processing, validation, and analytical views for exploring healthcare information.
-- **Disease Risk Prediction:** AI and machine learning approaches for analyzing health-related patterns and estimating potential risks.
-- **Clinical Decision Support:** Data-driven recommendations intended to support clinical analysis.
-- **Explainable AI (XAI):** Support for making AI-generated insights more interpretable.
-- **Patient Health Analysis:** Analysis of patient information, diagnoses, and clinical indicators.
-- **ETL Pipeline:** Python-based scripts for data loading, validation, mapping, and processing.
-- **Synthetic Data Support:** Tools for generating and working with synthetic healthcare datasets for development and testing.
-
-*Feature availability depends on the implementation and configuration of the relevant modules.*
+- **Portals for each role:** Doctor, nurse, patient, admin and data analyst each see their own pages and only the data they may see.
+- **Risk estimates:** Seven diseases and readmission within 30 days, from models built on the answers of 370,273 survey participants and on 99,340 hospital stays.
+- **Explainable AI:** Every estimate comes with the inputs that raised or lowered it (SHAP values).
+- **Shown as 100 people:** What really happened to people with a similar estimate, counted among people the model had never seen.
+- **Does the model know patients like this?** A warning when few of the people the model learned from resemble the patient.
+- **The doctor decides:** Medium and High results are approved, changed or rejected by a doctor before the patient sees them.
+- **Next steps from published guidelines:** Fixed rules with a link to their source.
+- **What-if lab, body map, timeline and trends** for each patient.
+- **Patient care:** Diagnoses, prescriptions, notes, appointments, follow-ups and notifications.
+- **Hospital analytics:** Admissions, departments, beds, lab, pharmacy and model checks.
+- **Security:** Role-based access, limited database account and an audit log.
 
 ## Technology Stack
 
 | Category | Technologies |
 |---|---|
 | Programming Language | Python |
-| Backend Framework | FastAPI |
-| Frontend | React, Vite |
-| Database | MySQL |
+| Backend | FastAPI, Uvicorn, Pydantic |
+| Frontend | React, React Router, Vite; charts drawn with SVG |
+| Database | MySQL 8.0 |
 | AI & Machine Learning | scikit-learn |
 | Explainability | SHAP values |
-| Generative AI | Planned |
+| Login | Argon2id password hashes, signed tokens in a protected cookie |
+| Tests | pytest, Node.js test runner, Playwright, axe-core |
 | Data Processing | Python-based ETL and validation scripts |
 | Database Analytics | SQL, MySQL Views |
 | Version Control | Git and GitHub |
 
 ## System Architecture
 
-The platform follows a modular architecture in which the frontend, backend, database, and AI components work together.
+![System architecture](documentation/Images/system_architecture.png)
 
-```text
-                User / Healthcare Professional
-                            |
-                            v
-                    React.js Frontend
-                            |
-                            v
-                    Python / FastAPI
-                            |
-             +--------------+--------------+
-             |              |              |
-             v              v              v
-       Data Processing   AI / ML       Analytics
-         and ETL        Components     and Insights
-             |              |              |
-             +--------------+--------------+
-                            |
-                            v
-                       MySQL Database
-                            |
-                            v
-               Structured Healthcare Data
-```
-
-This diagram represents the intended high-level architecture. Actual component connections depend on the modules implemented in the project.
+`documentation/System_Architecture.md` explains the parts and how they work together.
 
 ## Project Structure
 
@@ -87,6 +67,7 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 │   ├── create_api_user.py    Creates the limited MySQL account
 │   ├── setup_login.py        Sets up roles and the first admin
 │   ├── setup_decision_support.py  Allows reviews and follow-ups
+│   ├── setup_portals.py      Allows the doctor, patient and admin portals
 │   ├── dataset_generator/
 │   │   ├── generators/
 │   │   ├── master_data/
@@ -100,8 +81,12 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 │       └── Audit utilities
 │
 ├── frontend/
+│   ├── e2e/                  Tests in the browser
 │   ├── public/
 │   └── src/                  React website
+│
+├── models/
+│   └── trained/              Test results of the models
 │
 ├── database/
 │   ├── analytics/
@@ -110,12 +95,19 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 │   └── tables/
 │
 ├── documentation/
-│   ├── Architecture/
+│   ├── Architecture/         Word documents
+│   ├── Diagrams/             ER diagram for draw.io
+│   ├── Images/               Diagrams and screenshots
+│   ├── PPT/                  Presentation
+│   ├── Reports/              Project report
 │   ├── AI_Model_Documentation.md
 │   ├── API_Documentation.md
 │   ├── Data_Dictionary.md
-│   ├── Database_Architecture.md
-│   └── System_Architecture.md
+│   ├── ER_Diagram.md
+│   ├── Installation_Guide.md
+│   ├── System_Architecture.md
+│   ├── Testing_Report.md
+│   └── ...
 │
 ├── datasets/
 │   └── synthetic/
@@ -129,11 +121,13 @@ Some generated datasets and local data files are intentionally excluded from ver
 
 ## Getting Started
 
+`documentation/Installation_Guide.md` describes the installation on Windows step by step, including the data and the model files, which are not in Git. The sections below are an overview.
+
 ### Prerequisites
 
 Install or configure the following before setting up the project:
 
-- Python 3.10 or a compatible version supported by the project's dependencies
+- Python 3.11
 - MySQL Server
 - MySQL Workbench or another MySQL client
 - Git
@@ -267,33 +261,22 @@ Large generated datasets and temporary files may be excluded from the repository
 
 The repository includes:
 
-- Python-based healthcare dataset generation utilities.
-- ETL scripts for healthcare data loading and validation.
-- SQL database schema and table definitions.
-- Lookup and seed data scripts.
-- Analytics views and audit utilities.
-- Technical documentation and architecture diagrams.
-
-- A FastAPI backend with login, role-based access control, user management and audit logging.
-
-- A risk model for seven diseases and a readmission risk model, trained on real public data, with reasons for the risks they flag. See `documentation/AI_Model_Documentation.md`.
-
-- Clinical decision support in the API: risk estimates with reasons, doctors' reviews and follow-ups. See `documentation/API_Documentation.md`.
-
-- A React website for patients, doctors, nurses, admins and data analysts: a dashboard for each role, reviews, patient records, risk charts with reasons, a body map, a what-if lab, timelines, trends, an AI decision support centre, diagnoses, prescriptions, notes, appointments, notifications, printable health reports, alerts, lab and pharmacy overviews, light and dark themes, user management, audit log and analytics.
-
+- Scripts that create the synthetic data, load it, and check it against its source files.
+- The database structure, with analytics views.
+- A risk model for each of seven diseases and a readmission risk model, trained on real public data, with reasons. See `documentation/AI_Model_Documentation.md`.
+- A FastAPI backend with login, role-based access and audit logging. See `documentation/API_Documentation.md`.
+- A React website with a portal for each role, in light and dark, also for phones.
 - Automated tests of the database, API and website, and a security review. See `documentation/Testing_Report.md`.
+- A project report and a presentation in `documentation/`.
 
 AI predictions in the database come from the trained models only where `Created_By` is `ML_MODEL`; the others are synthetic examples.
 
 ## Future Enhancements
 
-Potential improvements include:
-
-- Adding risk models for more diseases.
-- Adding more analytics, such as trends over time.
-- Adding deployment.
-- Adding model performance monitoring and reproducible evaluation workflows.
+- Testing the models on patient data from other countries and hospitals.
+- Models for the diseases that the survey does not cover, such as heart failure and tuberculosis.
+- Lab results and vital signs as inputs, once real data that contains them is available.
+- Running the system on a server with HTTPS.
 
 ## Limitations and Disclaimer
 

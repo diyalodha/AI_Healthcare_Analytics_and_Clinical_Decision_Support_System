@@ -9,7 +9,7 @@ from ..auth import AuditDep, PatientViewerDep
 from ..database import Database
 from ..dependencies import (
     DatabaseDep, DateRange, DateRangeDep, PageDep, PageParams, PatientIdDep,
-    not_deleted, order_by, own_patients, starts_with,
+    not_deleted, order_by, own_patients, has_name,
 )
 from ..schemas import (
     Admission, Diagnosis, LabResult, Page, PatientDetail, PatientSummary,
@@ -73,8 +73,9 @@ def list_patients(
     search: Annotated[
         str | None,
         Query(min_length=2, max_length=100,
-              description="Start of the first or last name"),
+              description="Start of the first name, last name or both"),
     ] = None,
+    age: Annotated[int | None, Query(ge=0, le=120)] = None,
     gender: Literal["Male", "Female", "Other"] | None = None,
     risk_category: (
         Literal["Low", "Medium", "High", "Critical"] | None
@@ -90,8 +91,13 @@ def list_patients(
 
     conditions = [not_deleted("p")]
     if search:
-        conditions.append("(p.Last_Name LIKE %s OR p.First_Name LIKE %s)")
-        params += [starts_with(search)] * 2
+        condition, names = has_name("p", search)
+        conditions.append(condition)
+        params += names
+    if age is not None:
+        conditions.append(
+            "TIMESTAMPDIFF(YEAR, p.Date_of_Birth, CURDATE()) = %s")
+        params.append(age)
     for column, value in (
         ("Gender", gender),
         ("Risk_Category", risk_category),

@@ -19,7 +19,6 @@ from backend.app.main import app
 
 ADMIN = os.getenv("HEALTHCARE_TEST_ADMIN")
 ADMIN_PASSWORD = os.getenv("HEALTHCARE_TEST_PASSWORD")
-TEMPORARY = "temporary-password"
 FINAL = "my-own-long-password"
 
 pytestmark = pytest.mark.skipif(
@@ -41,6 +40,20 @@ def headers(username, password):
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
+def test_eight_characters_are_enough_and_spaces_do_not_matter(new_user):
+    username, _ = new_user()
+    first = headers(username, FINAL)
+    change = lambda password: client.post(
+        "/api/v1/auth/change-password", headers=first,
+        json={"current_password": FINAL,
+              "new_password": password}).status_code
+    assert change("seven77") == 422
+    assert change("eight888") == 204
+    # The same password keeps working, also with a space in the username.
+    for typed in (username, username, f" {username[:2]} {username[2:]} "):
+        assert log_in(typed, "eight888").status_code == 200
+
+
 @pytest.fixture(scope="module")
 def admin():
     return headers(ADMIN, ADMIN_PASSWORD)
@@ -48,38 +61,32 @@ def admin():
 
 @pytest.fixture
 def new_user(admin):
-    def create(role="Nurse", doctor_id=None, ready=True):
+    def create(role="Nurse", doctor_id=None):
         username = f"u-{uuid4().hex[:12]}"
         response = client.post("/api/v1/users", headers=admin, json={
             "username": username, "full_name": "Flow Test", "role": role,
-            "temporary_password": TEMPORARY, "doctor_id": doctor_id,
+            "password": FINAL, "doctor_id": doctor_id,
         })
         assert response.status_code == 201, response.text
-        assert "password" not in str(response.json()).replace(
-            "must_change_password", "")
-        if ready:
-            changed = client.post(
-                "/api/v1/auth/change-password",
-                headers=headers(username, TEMPORARY),
-                json={"current_password": TEMPORARY, "new_password": FINAL})
-            assert changed.status_code == 204, changed.text
+        assert "password" not in str(response.json())
         return username, response.json()["user_id"]
     return create
 
 
-def test_first_login_requires_a_new_password(new_user):
-    username, _ = new_user(ready=False)
-    old = headers(username, TEMPORARY)
-    assert client.get("/api/v1/patients", headers=old).status_code == 403
-    body = {"current_password": "wrong-password", "new_password": FINAL}
+def test_the_password_from_the_admin_stays_until_it_is_changed(new_user):
+    username, _ = new_user()
+    for _ in range(2):
+        old = headers(username, FINAL)
+        assert client.get("/api/v1/patients", headers=old).status_code == 200
+    body = {"current_password": "wrong-password", "new_password": "another-one"}
     url = "/api/v1/auth/change-password"
     assert client.post(url, headers=old, json=body).status_code == 400
-    body["current_password"] = TEMPORARY
+    body["current_password"] = FINAL
     assert client.post(url, headers=old, json=body).status_code == 204
-    # The old token and the temporary password both stop working.
+    # The old token and the old password both stop working.
     assert client.get("/api/v1/auth/me", headers=old).status_code == 401
-    assert log_in(username, TEMPORARY).status_code == 401
-    new = headers(username, FINAL)
+    assert log_in(username, FINAL).status_code == 401
+    new = headers(username, "another-one")
     assert client.get("/api/v1/patients", headers=new).status_code == 200
 
 
@@ -140,8 +147,11 @@ def test_account_locks_after_five_failures(new_user, admin):
     assert log_in(username, FINAL).status_code == 401
     assert client.post(
         f"/api/v1/users/{user_id}/reset-password", headers=admin,
-        json={"temporary_password": TEMPORARY}).status_code == 200
-    assert log_in(username, TEMPORARY).json()["must_change_password"] is True
+        json={"password": "FirstLast"}).status_code == 200
+    # It opens the pages at once, and again the next time.
+    for _ in range(2):
+        assert client.get("/api/v1/patients", headers=headers(
+            username, "FirstLast")).status_code == 200
 
 
 def test_lock_expires(new_user):
@@ -288,7 +298,7 @@ def test_user_summary(new_user, admin):
     def summary():
         return client.get("/api/v1/users/summary", headers=admin).json()
     before = summary()
-    username, _ = new_user("Data Analyst", ready=False)
+    username, _ = new_user("Data Analyst")
     for _ in range(5):
         log_in(username, "wrong-password")
     after = summary()
@@ -308,9 +318,9 @@ def test_admin_cannot_lock_themselves_out(admin):
 
 
 def test_duplicate_username_and_unknown_doctor(new_user, admin):
-    username, _ = new_user(ready=False)
+    username, _ = new_user()
     body = {"username": username.upper(), "full_name": "X", "role": "Nurse",
-            "temporary_password": TEMPORARY}
+            "password": FINAL}
     assert client.post("/api/v1/users", headers=admin,
                        json=body).status_code == 409
     body |= {"username": "another-doctor", "role": "Doctor",
@@ -339,8 +349,7 @@ def test_doctor_access_and_audit_trail(new_user, admin):
     assert [e["action_type"] for e in entries] == ["VIEW"]
     actions = client.get("/api/v1/audit-log", headers=admin, params={
         "record_id": user_id}).json()["items"]
-    assert {e["action_type"] for e in actions} == {
-        "INSERT", "LOGIN", "UPDATE"}
+    assert {e["action_type"] for e in actions} == {"INSERT", "LOGIN"}
 
 
 def test_audit_log_cannot_be_changed():

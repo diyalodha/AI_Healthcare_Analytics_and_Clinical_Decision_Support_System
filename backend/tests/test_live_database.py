@@ -196,6 +196,7 @@ def test_risk_estimates(client):
     ("Nurse", "/patients/{id}/notes"),
     ("Nurse", "/patients/{id}/suggestions"),
     ("Nurse", "/patients/{id}/prediction-history"),
+    ("Nurse", "/patients?search={name}&age={age}"),
     ("Nurse", "/diseases"), ("Nurse", "/appointments"),
     ("Doctor", "/risk-feedback"), ("Doctor", "/notifications"),
     ("Doctor", "/appointments"),
@@ -207,13 +208,18 @@ def test_portals(client, patient_id, role, path):
     doctor_id = get_database().fetch_one(
         "SELECT Doctor_ID AS id FROM prescriptions WHERE Patient_ID = %s "
         "LIMIT 1", (patient_id,))["id"]
+    person = get_database().fetch_one(
+        "SELECT CONCAT(First_Name, ' ', Last_Name) AS name, "
+        "TIMESTAMPDIFF(YEAR, Date_of_Birth, CURDATE()) AS age "
+        "FROM patients WHERE Patient_ID = %s", (patient_id,))
     user = make_user(role, doctor_id if role == "Doctor" else None,
                      patient_id=patient_id if role == "Patient" else None)
     before = app.dependency_overrides[logged_in_user]
     app.dependency_overrides[logged_in_user] = lambda: user
     try:
         started = time.perf_counter()
-        response = client.get(f"/api/v1{path.format(id=patient_id)}")
+        response = client.get("/api/v1" + path.format(
+            id=patient_id, name=person["name"], age=person["age"]))
         seconds = time.perf_counter() - started
     finally:
         app.dependency_overrides[logged_in_user] = before
@@ -221,6 +227,28 @@ def test_portals(client, patient_id, role, path):
         pytest.skip("backend.setup_portals must be run again")
     assert response.status_code == 200, response.text
     assert seconds < 3, f"took {seconds:.1f} seconds"
+    if "search" in path:
+        found = response.json()
+        assert patient_id in {p["patient_id"] for p in found["items"]}
+        assert found["total"] < 20
+
+
+def test_familiarity(client):
+    row = get_database().fetch_one(
+        "SELECT Patient_ID AS id FROM disease_risk_predictions "
+        "WHERE Created_By = 'ML_MODEL' AND Is_Active = 1 LIMIT 1")
+    if not row:
+        pytest.skip("no saved predictions")
+    found = client.get(f"/api/v1/patients/{row['id']}/familiarity")
+    assert found.status_code == 200, found.text
+    body = found.json()
+    assert 0 <= body["same_person"] < body["learned_from"]
+    # Exactly the diseases that are estimated.
+    estimated = client.get(
+        f"/api/v1/patients/{row['id']}/risks").json()["diseases"]["estimates"]
+    assert {d["risk"] for d in body["same_diseases"]} == {
+        e["risk"] for e in estimated}
+    assert all(e["similar"]["people"] >= 100 for e in estimated)
 
 
 def test_doctors_and_departments(client):

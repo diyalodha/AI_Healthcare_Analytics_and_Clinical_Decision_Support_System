@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import { get, post } from "../api.js";
 import BodyMap from "../BodyMap.jsx";
-import { ReasonsChart, RiskRing } from "../charts.jsx";
+import { HundredPeople, ReasonsChart, RiskRing } from "../charts.jsx";
 import {
   ErrorBox, Field, Level, Loaded, useAction, useApi,
 } from "../components.jsx";
@@ -110,6 +110,12 @@ export function RiskCard({ patientId, estimate, me, onChange }) {
           </p>
         )}
       </div>
+      {estimate.similar && (
+        <details>
+          <summary>Show as 100 people</summary>
+          <HundredPeople {...estimate} />
+        </details>
+      )}
       {reasons ? <ReasonsChart reasons={reasons} /> : (
         <>
           <ErrorBox error={explain.error} />

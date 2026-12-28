@@ -84,6 +84,26 @@ Reasons are saved for Medium and High disease results and for readmission. For L
 
 The reasons describe how the model works. They do not prove a cause.
 
+## Comparison with real people
+
+`backend/ml/compare_people.py` counts people in the public data and saves the counts in `models/trained/people.json`. It changes neither the data nor the models. The website uses the counts in two places.
+
+**Show as 100 people.** The test data is divided into ranges of estimates, each with at least 100 people. For an estimate of 28.2% for diabetes, for example, the range is 20% to 30%: 9,801 people were in it, and 2,484 of them (25 of 100) had diabetes. The picture therefore shows what really happened, not the estimate again.
+
+**Does the model know patients like this?** The website counts how many of the 222,163 people in the training data
+
+- have the same age group, sex, smoking status and BMI class, and
+- have the same age band and the same other diseases.
+
+If either number is below 30, the doctor is told that the patient is unusual for the model. The limit comes from the test data:
+
+| Similar people in the training data | Estimates | Cases expected | Real cases |
+|---|---|---|---|
+| 30 or more | 514,340 | 69,357 | 69,223 |
+| Fewer than 30 | 4,045 | 829 | 957 |
+
+For unusual people, the real number of cases was about 15% higher than the models expected. The check does not cover readmission.
+
 ## Scoring the project's patients
 
 `backend/ml/predict_patients.py` scores adults for each of the seven diseases that is not already recorded for them. For adults with recorded diabetes, it also scores readmission risk at the end of their latest finished hospital stay.
@@ -129,11 +149,12 @@ Then, from the project root:
 .venv\Scripts\python.exe -m backend.ml.train_multi_disease_risk
 .venv\Scripts\python.exe -m backend.ml.train_multi_disease_risk stroke    # or only one disease
 .venv\Scripts\python.exe -m backend.ml.train_readmission_risk
+.venv\Scripts\python.exe -m backend.ml.compare_people
 .venv\Scripts\python.exe -m backend.ml.predict_patients
 .venv\Scripts\python.exe -m backend.ml.predict_patients --apply
 ```
 
-Each training script takes about a minute and never replaces a saved model. Without `--apply`, the last script changes nothing. The full results are in the `.json` files in `models/trained/`; Git ignores the model files, which training recreates.
+Each training script takes about a minute and never replaces a saved model or its results; `Installation_Guide.md` explains how to train them again in a new copy of the project. Without `--apply`, the last script changes nothing. The full results are in the `.json` files in `models/trained/`; Git ignores the model files.
 
 ## Data credits
 

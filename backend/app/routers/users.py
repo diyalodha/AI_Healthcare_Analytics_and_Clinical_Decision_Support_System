@@ -24,7 +24,6 @@ COLUMNS = """
     u.Doctor_ID AS doctor_id, u.Patient_ID AS patient_id,
     u.Account_Status AS account_status,
     u.Last_Login AS last_login,
-    u.Password_Last_Changed IS NULL AS must_change_password,
     COALESCE(u.Account_Locked_Until > UTC_TIMESTAMP(), 0) AS is_locked
 """
 
@@ -54,7 +53,7 @@ def summarise_users(manager: UserManagerDep, db: DatabaseDep):
         SELECT COALESCE(u.Role_Name, 'No role') AS role, COUNT(*) AS users,
                SUM(u.Account_Status = 'Active') AS active,
                SUM(u.Account_Status = 'Active'
-                   AND u.Password_Last_Changed IS NULL) AS waiting,
+                   AND u.Last_Login IS NULL) AS waiting,
                SUM(COALESCE(u.Account_Locked_Until > UTC_TIMESTAMP(), 0))
                    AS locked
         FROM users u WHERE {not_deleted('u')}
@@ -85,10 +84,7 @@ def summarise_users(manager: UserManagerDep, db: DatabaseDep):
 @router.post("/users", response_model=User, status_code=201)
 def create_user(body: NewUser, manager: UserManagerDep, db: DatabaseDep,
                 audit: AuditDep):
-    """Create an account with a temporary password.
-
-    The user must replace the password at first login.
-    """
+    """Create an account. The password stays valid until it is changed."""
     doctor_id = str(body.doctor_id) if body.doctor_id else None
     if doctor_id and not db.fetch_one(
         "SELECT d.Doctor_ID FROM doctors d "
@@ -104,15 +100,17 @@ def create_user(body: NewUser, manager: UserManagerDep, db: DatabaseDep,
         raise HTTPException(422, "There is no patient with this patient_id.")
 
     user_id = str(uuid4())
-    password_hash = hash_password(body.temporary_password.get_secret_value())
+    password_hash = hash_password(body.password.get_secret_value())
     try:
         with db.transaction() as cursor:
             cursor.execute(
                 """
                 INSERT INTO users (
                     User_ID, Username, Password_Hash, Email, Full_Name,
-                    Doctor_ID, Patient_ID, User_Type, Role_Name, Created_By
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    Doctor_ID, Patient_ID, User_Type, Role_Name, Created_By,
+                    Password_Last_Changed
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                          UTC_TIMESTAMP())
                 """,
                 (user_id, body.username, password_hash, body.email,
                  body.full_name, doctor_id, patient_id, body.role, body.role,
@@ -185,17 +183,17 @@ def set_user_status(user_id: UUID, body: UserStatus, manager: UserManagerDep,
 @router.post("/users/{user_id}/reset-password", response_model=User)
 def reset_password(user_id: UUID, body: PasswordReset,
                    manager: UserManagerDep, db: DatabaseDep, audit: AuditDep):
-    """Set a temporary password, unlock the account and log the user out."""
+    """Set a new password, unlock the account and log the user out."""
     user = find_user(db, str(user_id))
     if user["user_id"] == manager.user_id:
         raise HTTPException(400, "Use change-password for your own account.")
 
-    password_hash = hash_password(body.temporary_password.get_secret_value())
+    password_hash = hash_password(body.password.get_secret_value())
     with db.transaction() as cursor:
         cursor.execute(
             """
             UPDATE users
-            SET Password_Hash = %s, Password_Last_Changed = NULL,
+            SET Password_Hash = %s, Password_Last_Changed = UTC_TIMESTAMP(),
                 Failed_Login_Attempts = 0, Account_Locked_Until = NULL,
                 Record_Version = Record_Version + 1, Updated_By = %s
             WHERE User_ID = %s

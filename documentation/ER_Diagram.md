@@ -3,6 +3,10 @@
 
 Relationships are read from the database's foreign keys and split by subject area so each diagram stays readable. See `Data_Dictionary.md` for columns.
 
+![Main tables and their foreign keys](Images/er_diagram.png)
+
+`Diagrams/ER_Diagram.drawio` has the same diagrams for editing in [draw.io](https://app.diagrams.net).
+
 ## Core clinical data
 
 ```mermaid
@@ -142,6 +146,7 @@ erDiagram
     patients |o--o{ notifications : Patient_ID
     users |o--o{ notifications : User_ID
     doctors |o--o{ users : Doctor_ID
+    patients |o--o| users : Patient_ID
     roles |o--o{ users : Role_Name
 ```
 

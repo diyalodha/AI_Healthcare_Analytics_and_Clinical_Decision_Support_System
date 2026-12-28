@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {
   ADMIN, ADMIN_PASSWORD, checkPage, dashboard, DOCTOR, follow, heading, logIn,
-  menu, newUser, replacePassword, TEMPORARY, URL_BASE, useBrowser, visitor,
+  menu, newUser, PASSWORD, URL_BASE, useBrowser, visitor,
 } from "./helpers.js";
 
 useBrowser();
@@ -123,7 +123,7 @@ test("moving a doctor, and the hospital analytics", async (t) => {
   const page = await visitor(t);
   await logIn(page, ADMIN, ADMIN_PASSWORD);
   await follow(page, "Doctors");
-  await page.getByLabel("First or last name").fill(DOCTOR);
+  await page.getByLabel("Name", { exact: true }).fill(DOCTOR);
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const row = page.locator("tbody tr");
   await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 1);
@@ -179,7 +179,7 @@ test("creating, renaming and deactivating a doctor", async (t) => {
   await page.getByLabel("Doctor", { exact: true }).selectOption({ index: 1 });
   await page.getByLabel("Full name").fill("New Doctor");
   await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Temporary password").fill(TEMPORARY);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await checkPage(page);
   await page.getByRole("button", { name: "Create user" }).click();
   await page.getByText(`${username} was created`).waitFor();
@@ -188,6 +188,15 @@ test("creating, renaming and deactivating a doctor", async (t) => {
   await page.getByLabel("Full name").fill("Renamed Doctor");
   await page.getByRole("button", { name: "Save names" }).click();
   await page.locator("td", { hasText: "Renamed Doctor" }).waitFor();
+
+  await page.getByRole("button", { name: `Edit ${username}` }).click();
+  await page.getByLabel("New password").fill("FirstLast");
+  await page.getByRole("button", { name: "Reset password" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Reset password" }).click();
+  await page.getByText(`${username} has a new password`).waitFor();
+  const doctor = await visitor(t);
+  await logIn(doctor, username, "FirstLast");
+  await dashboard(doctor);
 
   await page.getByRole("button", { name: `Edit ${username}` }).click();
   await page.getByRole("button", { name: "Deactivate" }).click();
@@ -202,14 +211,13 @@ test("creating, renaming and deactivating a doctor", async (t) => {
   await page.getByText(`${username} is now inactive`).waitFor();
 
   const other = await visitor(t);
-  await logIn(other, username, TEMPORARY);
+  await logIn(other, username, "FirstLast");
   await other.getByRole("alert").waitFor();
 });
 
 test("a data analyst only sees totals", async (t) => {
   const page = await visitor(t);
-  await logIn(page, await newUser("Data Analyst"), TEMPORARY);
-  await replacePassword(page);
+  await logIn(page, await newUser("Data Analyst"), PASSWORD);
   await dashboard(page);
   assert.deepEqual(await menu(page), ["Dashboard", "Lab", "Pharmacy", "My account"]);
   await page.getByText("How well each model ranks people").waitFor();

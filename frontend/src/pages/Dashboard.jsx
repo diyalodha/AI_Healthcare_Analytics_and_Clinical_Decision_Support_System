@@ -106,7 +106,7 @@ function NurseDashboard() {
         event.preventDefault();
         navigate(`/patients?${new URLSearchParams({ search: text.trim() })}`);
       }}>
-        <Field label="Find a patient by first or last name">{(props) => (
+        <Field label="Find a patient by name">{(props) => (
           <input {...props} type="search" value={text} required minLength={2}
             maxLength={100} placeholder="At least 2 letters"
             onChange={(e) => setText(e.target.value)} />

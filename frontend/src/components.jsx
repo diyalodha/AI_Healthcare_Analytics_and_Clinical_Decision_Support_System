@@ -100,10 +100,11 @@ export class SafetyNet extends Component {
   }
 }
 
+/** Sahetu is Sanskrit for "having a reason". */
 export const Brand = () => (
   <div className="brand">
     <img src="/assets/icon.svg" alt="" width="34" height="34" />
-    <span>Healthcare AI</span>
+    <span>Sahetu</span>
   </div>
 );
 
@@ -148,6 +149,7 @@ export const PageHead = ({ title, children }) => {
   const now = new Date().toISOString();
   return (
     <div className="page-head">
+      <Pulse />
       <div><h1>{title}</h1><p>{children}</p></div>
       <div className="today">
         <Icon name="calendar" />
@@ -223,6 +225,28 @@ export function Field({ label, hint, children }) {
       {children({ id, "aria-describedby": hint ? `${id}-hint` : undefined })}
       {hint && <small id={`${id}-hint`}>{hint}</small>}
     </div>
+  );
+}
+
+/** Many patients share a name; the age tells them apart. */
+export const AgeField = ({ value, onChange }) => (
+  <Field label="Age">{(props) => (
+    <input {...props} type="number" min="0" max="120" value={value}
+      placeholder="Any" onChange={(e) => onChange(e.target.value)} />
+  )}</Field>
+);
+
+/** A password that can be shown, to find typing mistakes. */
+export function PasswordInput(props) {
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="joined">
+      <input {...props} type={shown ? "text" : "password"} />
+      <button type="button" className="quiet" aria-pressed={shown}
+        aria-controls={props.id} onClick={() => setShown(!shown)}>
+        {shown ? "Hide" : "Show"}
+      </button>
+    </span>
   );
 }
 

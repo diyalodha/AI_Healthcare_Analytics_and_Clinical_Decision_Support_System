@@ -3,7 +3,7 @@ import test from "node:test";
 
 import {
   api, checkPage, dashboard, follow, getToken, heading, logIn, menu, newUser,
-  PASSWORD, replacePassword, TEMPORARY, URL_BASE, useBrowser, visitor,
+  PASSWORD, URL_BASE, useBrowser, visitor,
 } from "./helpers.js";
 
 useBrowser();
@@ -12,8 +12,7 @@ test("a nurse on a phone, in dark mode, can only look", async (t) => {
   const page = await visitor(t,
     { colorScheme: "dark", viewport: { width: 390, height: 844 } });
   const username = await newUser("Nurse");
-  await logIn(page, username, TEMPORARY);
-  await replacePassword(page);
+  await logIn(page, username, PASSWORD);
   await dashboard(page);
   assert.deepEqual(await menu(page),
     ["Dashboard", "AI decision support", "Patients", "Appointments", "Lab",
@@ -72,12 +71,11 @@ test("a nurse on a phone, in dark mode, can only look", async (t) => {
 
 test("searching while the first list is still loading", async (t) => {
   const page = await visitor(t);
-  await logIn(page, await newUser("Nurse"), TEMPORARY);
-  await replacePassword(page);
+  await logIn(page, await newUser("Nurse"), PASSWORD);
   await dashboard(page);
   for (let wait = 0; wait < 120; wait += 12) {
     await page.goto(`${URL_BASE}/patients`, { waitUntil: "commit" });
-    await page.getByLabel("First or last name").fill("an");
+    await page.getByLabel("Name", { exact: true }).fill("an");
     await page.waitForTimeout(wait);
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await page.locator("tbody a").first().waitFor();

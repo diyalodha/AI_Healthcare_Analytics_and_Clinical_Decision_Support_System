@@ -7,7 +7,7 @@ import {
 } from "../../components.jsx";
 import { toast } from "../../feedback.jsx";
 import {
-  age, day, dayAndTime, percent, sentence, sortRows,
+  age, day, dayAndTime, number, percent, sentence, sortRows,
 } from "../../format.js";
 import { RISKS } from "../Reviews.jsx";
 import { RiskCard } from "../Risks.jsx";
@@ -23,7 +23,7 @@ function PatientPicker({ onChoose }) {
         event.preventDefault();
         run();
       }}>
-        <Field label="Find a patient by first or last name">{(props) => (
+        <Field label="Find a patient by name">{(props) => (
           <input {...props} type="search" required minLength={2} maxLength={100}
             value={text} placeholder="At least 2 letters"
             onChange={(e) => setText(e.target.value)} />
@@ -79,6 +79,54 @@ function Inputs({ patientId }) {
           </>
         )}</Loaded>
       )}
+    </section>
+  );
+}
+
+/** Whether the models learned from enough people like the patient. */
+function Familiarity({ patientId, risk }) {
+  const found = useApi(`/patients/${patientId}/familiarity`);
+  if ([404, 503].includes(found.error?.status)) return null;
+  return (
+    <section className="card">
+      <h2>Does the model know patients like this?</h2>
+      <Loaded from={found}>{(data) => {
+        const same = data.same_diseases.find((d) => d.risk === risk);
+        const unusual = Math.min(data.same_person, same?.people ?? Infinity) < data.few;
+        const { expected, real } = data.tested_few;
+        return (
+          <>
+            <p>
+              <span className={unusual ? "tag outside" : "tag"}>
+                {unusual ? "◆ Unusual patient" : "✓ Yes"}</span>
+            </p>
+            <dl className="facts">
+              <div>
+                <dt>Same age group, sex, smoking and {data.bmi}</dt>
+                <dd>{number(data.same_person)} people</dd>
+              </div>
+              {same && (
+                <div>
+                  <dt>Aged {data.ages}, same diseases besides {same.name}</dt>
+                  <dd>{number(same.people)} people</dd>
+                </div>
+              )}
+            </dl>
+            {unusual && (
+              <p className="note">
+                Be careful with this estimate. For people with fewer
+                than {data.few} similar people, the models expected {number(expected)} cases
+                in the test data, but there were {number(real)}.
+              </p>
+            )}
+            <small>
+              Out of {number(data.learned_from)} people that the disease models
+              learned from. {data.note}
+              {!same && " The readmission model learned from other data, so this does not cover it."}
+            </small>
+          </>
+        );
+      }}</Loaded>
     </section>
   );
 }
@@ -279,6 +327,7 @@ function Workplace({ patientId, me, risk, onRisk, turn, onReviewed }) {
               <div className="stack">
                 <Estimates estimates={estimates} chosen={shown.risk} onChoose={onRisk} />
                 <Inputs patientId={patientId} />
+                <Familiarity patientId={patientId} risk={shown.risk} />
               </div>
               <div>
                 <RiskCard key={shown.risk + shown.review_status} estimate={shown} me={me}

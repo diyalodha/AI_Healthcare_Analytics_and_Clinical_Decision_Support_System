@@ -12,7 +12,7 @@ from mysql.connector import errorcode
 
 from ..auth import AuditDep, SettingsDep, UserManagerDep
 from ..dependencies import (
-    DatabaseDep, PageDep, not_deleted, order_by, starts_with,
+    DatabaseDep, PageDep, not_deleted, order_by, has_name,
 )
 from ..schemas import (
     DirectoryPatient, DoctorChange, DoctorDetail, Page, Role, SystemStatus,
@@ -51,16 +51,22 @@ def patient_directory(
     search: Annotated[
         str | None,
         Query(min_length=2, max_length=100,
-              description="Start of the first or last name"),
+              description="Start of the first name, last name or both"),
     ] = None,
+    age: Annotated[int | None, Query(ge=0, le=120)] = None,
     status: Literal["Active", "Inactive", "Deceased"] | None = None,
     sort: Literal["name", "-name", "age", "-age", "city", "-city"] = "name",
 ):
     """Who is registered, without any medical or contact details."""
     conditions, params = [not_deleted("p")], []
     if search:
-        conditions.append("(p.Last_Name LIKE %s OR p.First_Name LIKE %s)")
-        params += [starts_with(search)] * 2
+        condition, names = has_name("p", search)
+        conditions.append(condition)
+        params += names
+    if age is not None:
+        conditions.append(
+            "TIMESTAMPDIFF(YEAR, p.Date_of_Birth, CURDATE()) = %s")
+        params.append(age)
     if status:
         conditions.append("p.Status = %s")
         params.append(status)

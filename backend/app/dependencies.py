@@ -72,6 +72,23 @@ def starts_with(text: str) -> str:
     return escaped + "%"
 
 
+def has_name(alias: str, text: str) -> tuple[str, list]:
+    """SQL and parameters to find people by first name, last name or both,
+    in any order: "Rao", "Asha Rao", "Rao, Asha"."""
+    words = text.replace(",", " ").split()[:5] or [text]
+    pairs = [(" ".join(words),) * 2]
+    either = [f"{alias}.Last_Name LIKE %s OR {alias}.First_Name LIKE %s"]
+    # A first or last name can itself have several words.
+    for split in range(1, len(words)):
+        first, second = " ".join(words[:split]), " ".join(words[split:])
+        for pair in ((first, second), (second, first)):
+            pairs.append(pair)
+            either.append(f"({alias}.Last_Name LIKE %s "
+                          f"AND {alias}.First_Name LIKE %s)")
+    return (f"({' OR '.join(either)})",
+            [starts_with(name) for pair in pairs for name in pair])
+
+
 def own_patients(user: CurrentUser) -> tuple[str, list]:
     """Return SQL listing the patients of a doctor, and its parameters."""
     sql = " UNION ".join(

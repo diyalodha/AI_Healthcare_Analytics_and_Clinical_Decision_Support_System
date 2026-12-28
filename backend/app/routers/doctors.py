@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 
 from ..dependencies import (
-    DatabaseDep, PageDep, not_deleted, order_by, starts_with,
+    DatabaseDep, PageDep, not_deleted, order_by, has_name,
 )
 from ..schemas import Department, DoctorDetail, DoctorSummary, Page
 
@@ -68,7 +68,7 @@ def list_doctors(
     search: Annotated[
         str | None,
         Query(min_length=2, max_length=100,
-              description="Start of the first or last name"),
+              description="Start of the first name, last name or both"),
     ] = None,
     specialization: Annotated[str | None, Query(max_length=100)] = None,
     department_id: UUID | None = None,
@@ -77,8 +77,9 @@ def list_doctors(
 ):
     conditions, params = [not_deleted("d")], []
     if search:
-        conditions.append("(d.Last_Name LIKE %s OR d.First_Name LIKE %s)")
-        params += [starts_with(search)] * 2
+        condition, names = has_name("d", search)
+        conditions.append(condition)
+        params += names
     if specialization:
         conditions.append("d.Specialization = %s")
         params.append(specialization)

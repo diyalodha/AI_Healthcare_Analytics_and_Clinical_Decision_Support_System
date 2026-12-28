@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 
 from backend.tests.test_login_flow import (  # noqa: F401 (fixtures)
-    FINAL, TEMPORARY, admin, client, headers, new_user, pytestmark,
+    FINAL, admin, client, headers, new_user, pytestmark,
 )
 from backend.tests.test_review_flow import doctor, one, waiting  # noqa: F401
 
@@ -34,12 +34,10 @@ def care(doctor, admin):  # noqa: F811
     patient_id = row["patient_id"]
     name = f"p-{patient_id[:13]}"
     body = {"username": name, "full_name": "Test Patient", "role": "Patient",
-            "patient_id": patient_id, "temporary_password": TEMPORARY}
+            "patient_id": patient_id, "password": FINAL}
     made = call("POST", "/users", admin, 201, **body)
     assert made["patient_id"] == patient_id
     call("POST", "/users", admin, 409, **body | {"username": f"{name}-2"})
-    call("POST", "/auth/change-password", headers(name, TEMPORARY), 204,
-         current_password=TEMPORARY, new_password=FINAL)
     return token, doctor_id, patient_id, headers(name, FINAL), row
 
 

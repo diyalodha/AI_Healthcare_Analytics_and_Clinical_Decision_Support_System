@@ -5,12 +5,11 @@ from contextlib import contextmanager
 from backend.app.auth import Audit, CurrentUser
 
 
-def make_user(role, doctor_id=None, must_change_password=False,
-              patient_id=None):
+def make_user(role, doctor_id=None, patient_id=None):
     return CurrentUser(
         user_id="22222222-2222-4222-8222-222222222222",
         username="tester", full_name="Test User", role=role,
-        doctor_id=doctor_id, must_change_password=must_change_password,
+        doctor_id=doctor_id,
         can_view_patients=role in ("Doctor", "Nurse"),
         can_manage_users=role == "Admin",
         can_view_risks=role in ("Doctor", "Nurse"),

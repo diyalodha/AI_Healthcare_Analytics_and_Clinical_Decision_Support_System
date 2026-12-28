@@ -10,7 +10,6 @@ export const URL_BASE = process.env.E2E_URL;
 export const DOCTOR = process.env.E2E_DOCTOR;
 export const ADMIN = process.env.HEALTHCARE_TEST_ADMIN;
 export const ADMIN_PASSWORD = process.env.HEALTHCARE_TEST_PASSWORD;
-export const TEMPORARY = "temporary-password";
 export const PASSWORD = "my-own-long-password";
 if (!URL_BASE) throw new Error("Start these with backend.tests.run_all.");
 
@@ -57,15 +56,8 @@ export async function visitor(test, options = {}) {
 export async function logIn(page, username, password) {
   await page.goto(URL_BASE);
   await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
-}
-
-export async function replacePassword(page, repeat = PASSWORD) {
-  await page.getByLabel("Current password").fill(TEMPORARY);
-  await page.getByLabel("New password", { exact: true }).fill(PASSWORD);
-  await page.getByLabel("Repeat the new password").fill(repeat);
-  await page.getByRole("button", { name: "Change password" }).click();
 }
 
 export async function api(path, { token, body, method } = {}) {
@@ -88,7 +80,7 @@ export const getToken = async (username, password) => (await api(
 )).access_token;
 
 let created = 0;
-/** Create an account that still has its temporary password. */
+/** Create an account, as an admin does. */
 export async function newUser(role, patient) {
   const token = await getToken(ADMIN, ADMIN_PASSWORD);
   const username = `e2e-${process.pid}-${created += 1}`;
@@ -97,7 +89,7 @@ export async function newUser(role, patient) {
     : null;
   await api("/users", { token, body: {
     username, full_name: `Test ${role}`, role, doctor_id: doctor,
-    temporary_password: TEMPORARY, patient_id: patient ?? null,
+    password: PASSWORD, patient_id: patient ?? null,
   } });
   return username;
 }
@@ -119,10 +111,9 @@ export const dashboard = (page) => heading(page, /dashboard$/i);
 export const heading = (page, name) =>
   page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
 
-/** Log in for the first time and arrive at the dashboard. */
+/** Log in and arrive at the dashboard. */
 export async function start(page, username) {
-  await logIn(page, username, TEMPORARY);
-  await replacePassword(page);
+  await logIn(page, username, PASSWORD);
   await dashboard(page);
 }
 

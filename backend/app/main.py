@@ -17,7 +17,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from mysql.connector import errorcode
 
-from .auth import current_user, staff
+from .auth import logged_in_user, staff
 from .database import DatabaseBusy
 from .routers import (
     admin, analytics, appointments, auth, care, decisions, doctors, health,
@@ -45,7 +45,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     lifespan=lifespan,
-    title="Healthcare AI Analytics API",
+    title="Sahetu API",
     version="0.5.0",
     description=(
         "Access to synthetic healthcare data. For academic "
@@ -61,7 +61,7 @@ for router in (admin.router, patients.router, care.router, risks.router,
                decisions.router, appointments.router, me.router,
                users.router):
     app.include_router(
-        router, prefix="/api/v1", dependencies=[Depends(current_user)]
+        router, prefix="/api/v1", dependencies=[Depends(logged_in_user)]
     )
 for router in (hospital.router, doctors.router, analytics.router):
     app.include_router(

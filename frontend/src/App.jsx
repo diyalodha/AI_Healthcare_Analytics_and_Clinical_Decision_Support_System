@@ -16,7 +16,6 @@ import DecisionSupport from "./pages/doctor/DecisionSupport.jsx";
 import Doctors from "./pages/Doctors.jsx";
 import Lab from "./pages/Lab.jsx";
 import Login from "./pages/Login.jsx";
-import NewPassword from "./pages/NewPassword.jsx";
 import Notifications from "./pages/Notifications.jsx";
 import Home from "./pages/patient/Home.jsx";
 import Insights from "./pages/patient/Insights.jsx";
@@ -116,17 +115,6 @@ export default function App() {
     return <div className="center"><ErrorBox error={error} retry={loadUser} /></div>;
   }
   if (!user) return <div className="center"><Loading /></div>;
-  if (user.must_change_password) {
-    return (
-      <div className="center">
-        <div className="card narrow">
-          <h1>Choose your own password</h1>
-          <p>You logged in with a temporary password. Replace it to continue.</p>
-          <NewPassword username={user.username} onDone={loadUser} />
-        </div>
-      </div>
-    );
-  }
 
   const pages = pagesFor(user, onRead);
   const endLogin = async () => {
@@ -151,9 +139,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes></SafetyNet>
       <footer>
-        Academic project with synthetic patients. Estimates support a
-        doctor's decision. They are not a diagnosis and are not for
-        clinical use.
+        <strong>Sahetu.</strong> Because every health decision deserves a reason.
       </footer>
     </Shell>
   );

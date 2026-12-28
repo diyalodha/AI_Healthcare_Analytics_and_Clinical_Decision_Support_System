@@ -55,9 +55,9 @@ def ask_admin() -> tuple[str, str, str]:
     while not 1 <= len(full_name := input("Full name: ").strip()) <= 150:
         print("Enter a name of up to 150 characters.")
     while True:
-        password = getpass.getpass("Admin password (hidden, 12+ characters): ")
-        if not 12 <= len(password) <= 128:
-            print("Use 12 to 128 characters.")
+        password = getpass.getpass("Admin password (hidden, 8+ characters): ")
+        if not 8 <= len(password) <= 128:
+            print("Use 8 to 128 characters.")
         elif password != getpass.getpass("Repeat the password: "):
             print("The passwords do not match.")
         else:

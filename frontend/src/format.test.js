@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  asHundred,
   addUp, age, averageIn, axisTop, changeIn, comparedWithAverage,
   currentMedicines, day, fullMonths, latestTests, plusDays, toCsv, today,
   vitalNote,
@@ -163,4 +164,19 @@ test("a file for spreadsheets", () => {
     { patient_id: "y", disease_name: "=1+1", risk: 2,
       note: [{ medication_id: "m", name: "M", days: 3 }] }]),
   'Disease name,Risk,Note\r\n"a ""b"", c",-1.5,\r\n\'=1+1,2,M 3');
+});
+
+test("an estimate as 100 people", () => {
+  const similar = (from_percent, to_percent, people, had_it) =>
+    ({ from_percent, to_percent, people, had_it });
+  const some = asHundred("copd", "COPD", similar(20, 30, 200, 49));
+  assert.equal(some.count, 25);
+  assert.equal(some.range, "20% to 30%");
+  assert.equal(some.text, "25 of 100 people with a similar estimate had COPD.");
+  const few = asHundred("readmission", "x", similar(0, 1, 1000, 2));
+  assert.equal(few.range, "below 1%");
+  assert.equal(few.text, "Fewer than 1 of 100 people with a similar estimate "
+    + "were back in hospital within 30 days.");
+  assert.equal(asHundred("copd", "COPD", similar(70, null, 263, 210)).range,
+    "70% or more");
 });
