@@ -12,11 +12,14 @@ services:
   db:
     image: mysql:8.0
     command:
+      # Must be first. The image's own settings file turns name lookup off,
+      # and then "localhost" accounts cannot log in from 127.0.0.1.
+      - --no-defaults
+      - --socket=/var/run/mysqld/mysqld.sock
       - --port=3307
       - --lower-case-table-names=1
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
-      - --skip-name-resolve=OFF
       - --mysqlx=OFF
     environment:
       MYSQL_DATABASE: healthcare_ai_db

@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Choose a password for this run
         run: echo "DEMO_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
       - name: Build and start
@@ -34,4 +34,8 @@ jobs:
           docker compose up --detach --wait --wait-timeout 120
       - name: Show the logs if something failed
         if: failure()
-        run: docker compose logs
+        run: |
+          docker compose logs --no-color
+          # Also on the summary page of the run, in one line.
+          docker compose logs --no-color app | tail -n 15 |
+            awk 'BEGIN { printf "::error::" } { printf "%s%%0A", $0 }'
