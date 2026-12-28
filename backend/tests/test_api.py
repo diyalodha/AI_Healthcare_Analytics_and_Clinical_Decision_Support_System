@@ -1,5 +1,8 @@
 """API tests that need no database."""
 
+import json
+import shutil
+
 import jwt
 import mysql.connector
 import pytest
@@ -323,8 +326,66 @@ def test_every_role_sees_totals_and_model_results(client_with, role):
         assert m["f1"] == pytest.approx(2 * found / (2 * found + errors))
         assert m["accuracy_percent"] == pytest.approx(
             100 * (found + c["true_negative"]) / m["test_records"])
-    for path in ("stays", "lab", "predictions"):
+    for path in ("stays", "lab", "predictions", "high-by-age"):
         assert client.get(f"/api/v1/analytics/{path}").status_code == 200
+
+
+def test_methods_are_compared_on_the_models_in_use(client_with):
+    client = client_with(FakeDatabase(), make_user("Doctor"))
+    in_use = {m["name"]: m for m in client.get(
+        "/api/v1/analytics/models").json()}
+    compared = client.get("/api/v1/analytics/comparison").json()
+    assert {row["name"] for row in compared} == set(in_use)
+    for row in compared:
+        methods = {m["method"]: m for m in row["methods"]}
+        assert len(methods) == 3 and len(row["network_layers"]) in (2, 3)
+        ours = methods["logistic_regression"]
+        for key in ("auc", "f1", "accuracy_percent"):
+            assert ours[key] == pytest.approx(
+                in_use[row["name"]][key], abs=1e-3)
+
+
+def test_an_old_comparison_is_not_shown(client_with, monkeypatch, tmp_path):
+    from backend.app.routers import analytics
+    shutil.copytree(analytics.MODEL_DIR, tmp_path / "models")
+    path = tmp_path / "models/comparison.json"
+    found = json.loads(path.read_text("utf-8"))
+    found["models"]["copd"] = "another model"
+    path.write_text(json.dumps(found), "utf-8")
+    monkeypatch.setattr(analytics, "MODEL_DIR", tmp_path / "models")
+    analytics.read_comparison.cache_clear()
+    try:
+        assert client_with(FakeDatabase(), make_user("Doctor")).get(
+            "/api/v1/analytics/comparison").status_code == 503
+    finally:
+        analytics.read_comparison.cache_clear()
+
+
+def test_the_real_data_adds_up(client_with):
+    found = client_with(FakeDatabase(), make_user("Data Analyst")).get(
+        "/api/v1/analytics/exploration").json()
+    survey, hospital = found["survey"], found["hospital"]
+    assert survey["used"] == 370_273 < survey["took_part"]
+    assert sum(survey["number_of_diseases"]) == survey["used"]
+    assert len(survey["by_age"]) == 13 and len(found["names"]) == 7
+    for groups in ("by_age", "by_sex", "by_smoking", "by_bmi"):
+        assert sum(g["people"] for g in survey[groups]) == survey["used"]
+        for disease, cases in survey["cases"].items():
+            assert sum(g["cases"][disease] for g in survey[groups]) == cases
+    # Everyone counts once for each disease they have.
+    assert sum(survey["cases"].values()) == sum(
+        n * people for n, people in enumerate(survey["number_of_diseases"]))
+    for groups in ("by_prior_stays", "by_age", "by_days"):
+        assert sum(g["stays"] for g in hospital[groups]) == hospital["stays"]
+        assert sum(g["readmitted"] for g in hospital[groups]
+                   ) == hospital["readmitted"]
+
+
+def test_analytics_are_not_for_patients(client_with):
+    client = client_with(FakeDatabase(), make_user(
+        "Patient", patient_id=PATIENT))
+    for path in ("comparison", "exploration", "high-by-age"):
+        assert client.get(f"/api/v1/analytics/{path}").status_code == 403
 
 
 def test_website_never_answers_for_the_api(tmp_path):

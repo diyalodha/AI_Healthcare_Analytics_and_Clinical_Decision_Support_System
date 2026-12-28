@@ -26,9 +26,12 @@ It shows how data analysis can help healthcare professionals interpret patient i
 - **Does the model know patients like this?** A warning when few of the people the model learned from resemble the patient.
 - **The doctor decides:** Medium and High results are approved, changed or rejected by a doctor before the patient sees them.
 - **Next steps from published guidelines:** Fixed rules with a link to their source.
+- **Summary in plain words:** The record in a few sentences, put together by fixed rules that only repeat what is recorded.
 - **What-if lab, body map, timeline and trends** for each patient.
 - **Patient care:** Diagnoses, prescriptions, notes, appointments, follow-ups and notifications.
 - **Hospital analytics:** Admissions, departments, beds, lab, pharmacy and model checks.
+- **Real data in charts:** Which age groups are most affected by each disease, and how BMI and smoking are linked to it, among 370,273 real survey participants.
+- **Three methods compared:** Logistic regression, gradient boosting and a neural network, tested on the same people.
 - **Security:** Role-based access, limited database account and an audit log.
 
 ## Technology Stack
@@ -45,6 +48,7 @@ It shows how data analysis can help healthcare professionals interpret patient i
 | Tests | pytest, Node.js test runner, Playwright, axe-core |
 | Data Processing | Python-based ETL and validation scripts |
 | Database Analytics | SQL, MySQL Views |
+| Demo | Docker Compose, built and tested by GitHub Actions |
 | Version Control | Git and GitHub |
 
 ## System Architecture
@@ -64,6 +68,7 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 │   ├── app/                  FastAPI application
 │   ├── ml/                   Model training and predictions
 │   ├── tests/                Automated tests
+│   ├── docker_start.py       Starts the Docker demo
 │   ├── create_api_user.py    Creates the limited MySQL account
 │   ├── setup_login.py        Sets up roles and the first admin
 │   ├── setup_decision_support.py  Allows reviews and follow-ups
@@ -86,7 +91,7 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 │   └── src/                  React website
 │
 ├── models/
-│   └── trained/              Test results of the models
+│   └── trained/              Trained models and their test results
 │
 ├── database/
 │   ├── analytics/
@@ -103,6 +108,7 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 │   ├── AI_Model_Documentation.md
 │   ├── API_Documentation.md
 │   ├── Data_Dictionary.md
+│   ├── Data_Exploration.md
 │   ├── ER_Diagram.md
 │   ├── Installation_Guide.md
 │   ├── System_Architecture.md
@@ -112,6 +118,8 @@ AI_Healthcare_Analytics_and_Clinical_Decision_Support_System/
 ├── datasets/
 │   └── synthetic/
 │
+├── Dockerfile
+├── docker-compose.yml        Demo with made-up patients
 ├── requirements.txt
 ├── .gitignore
 └── README.md
@@ -121,7 +129,16 @@ Some generated datasets and local data files are intentionally excluded from ver
 
 ## Getting Started
 
-`documentation/Installation_Guide.md` describes the installation on Windows step by step, including the data and the model files, which are not in Git. The sections below are an overview.
+`documentation/Installation_Guide.md` describes the installation on Windows step by step, including the data, which is not in Git. The sections below are an overview.
+
+### Quick demo with Docker
+
+With Docker Desktop installed, this starts a separate demo with 400 made-up patients at http://127.0.0.1:8080 (user name `demoadmin`):
+
+```powershell
+$env:DEMO_ADMIN_PASSWORD = "at least 8 characters"
+docker compose up --build
+```
 
 ### Prerequisites
 
@@ -277,6 +294,7 @@ AI predictions in the database come from the trained models only where `Created_
 - Models for the diseases that the survey does not cover, such as heart failure and tuberculosis.
 - Lab results and vital signs as inputs, once real data that contains them is available.
 - Running the system on a server with HTTPS.
+- A summary written by a generative AI, once its answers can be checked and patient data stays protected. The present summary uses fixed rules.
 
 ## Limitations and Disclaimer
 

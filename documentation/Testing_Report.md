@@ -16,10 +16,10 @@ This takes about six minutes and needs no password. It starts its own MySQL serv
 
 | Test | What it covers | Result |
 |---|---|---|
-| API and database | 310 tests of login, roles, patient records, risk estimates, the comparison with real people, the what-if lab, reviews, guideline steps, diagnoses, prescriptions, notes, appointments, notifications, follow-ups, audit log and models | All passed |
-| Website functions | 20 tests of dates, ages, totals, trends, normal ranges, current medicines, downloads and the wording of reasons | All passed |
-| Browser | 22 tests that use the website in Chrome as admin, doctor, nurse, data analyst and patient | All passed |
-| Many users at once | 40 users for 12 seconds, 912 requests | No failures, and no doctor or patient saw a record they may not see |
+| API and database | 315 tests of login, roles, patient records, risk estimates, the comparison with real people, the what-if lab, reviews, guideline steps, diagnoses, prescriptions, notes, appointments, notifications, follow-ups, audit log, models and the figures of the real data | All passed |
+| Website functions | 21 tests of dates, ages, totals, trends, normal ranges, current medicines, downloads, the patient summary and the wording of reasons | All passed |
+| Browser | 23 tests that use the website in Chrome as admin, doctor, nurse, data analyst and patient | All passed |
+| Many users at once | 40 users for 12 seconds, 760 requests | No failures, and no doctor or patient saw a record they may not see |
 
 The browser tests also check every page they visit for script errors, content wider than the screen, and accessibility problems (axe-core). Two of them use a phone-sized screen in dark mode.
 
@@ -29,12 +29,17 @@ The number of requests depends on what else the laptop is doing: earlier full ru
 
 | Check | Result |
 |---|---|
-| API tests that only read (the others need the test server) | 272 passed, 38 skipped |
+| API tests that only read (the others need the test server) | 277 passed, 38 skipped |
 | Links between tables | 25,748,016 rows, none pointing to a missing record |
 | Comparison with the source files | See `Source_Comparison_Report.md` |
 | List of results waiting for review | 1.4 to 1.9 seconds |
-| Analytics totals | About 5 seconds the first time, then stored for ten minutes |
+| Analytics totals | About 6 seconds the first time, then stored for ten minutes |
+| Patients with a High estimate by age | About 4 seconds the first time, then stored for ten minutes |
 | Counting all 3,000,000 lab results by test and year | About 7 seconds the first time, then stored for ten minutes |
+
+## Docker demo
+
+Docker is not installed on the development laptop, so the images were **not built or run there**. The start script of the demo was tested without Docker, on a temporary MySQL server: the first start filled the database and the admin could log in, and a second start kept the same 400 patients. The file `.github/workflows/docker.yml` builds the demo on GitHub and logs in to it whenever the `main` branch changes; the result is on the **Actions** page of the repository.
 
 ## Security review
 

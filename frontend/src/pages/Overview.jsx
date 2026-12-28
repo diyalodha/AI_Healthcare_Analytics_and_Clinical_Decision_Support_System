@@ -5,6 +5,7 @@ import {
   currentMedicines, day, latestTests, outsideRange, series, VITALS, vitalNote,
 } from "../format.js";
 import Icon from "../icons.jsx";
+import PatientSummary from "./Summary.jsx";
 
 const CARDS = [
   ["Blood pressure", "mmHg", ["blood_pressure_systolic", "blood_pressure_diastolic"], "analytics", "blue"],
@@ -186,9 +187,10 @@ export function Allergies({ patientId }) {
 }
 
 /** The most important facts of a record on one page. to: the full record */
-export default function Overview({ patientId, adult, to }) {
+export default function Overview({ patientId, adult, to, me }) {
   return (
     <>
+      {(me.can_view_risks || me.patient_id) && <PatientSummary patientId={patientId} me={me} />}
       <VitalCards patientId={patientId} adult={adult} />
       <div className="cards">
         <LatestTests patientId={patientId} to={to} />

@@ -234,7 +234,7 @@ export default function Patient({ me }) {
           ))}
         </nav>
         {tab === "overview" && (
-          <Overview patientId={id} adult={age(p.date_of_birth) >= 18} to={pathname} />
+          <Overview patientId={id} adult={age(p.date_of_birth) >= 18} to={pathname} me={me} />
         )}
         {tab === "notes" && <Notes patientId={id} me={me} />}
         {tab === "risks" && <Risks patientId={id} me={me} />}

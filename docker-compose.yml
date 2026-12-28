@@ -1,0 +1,56 @@
+# A demo with its own database and 400 made-up patients.
+# It never touches a MySQL server that is already on this computer.
+#
+#   $env:DEMO_ADMIN_PASSWORD = "at least 8 characters"
+#   docker compose up --build
+#   http://127.0.0.1:8080   (user name: demoadmin)
+#
+# Stop: docker compose down      Stop and remove the demo's data: add -v
+name: sahetu
+
+services:
+  db:
+    image: mysql:8.0
+    command:
+      - --port=3307
+      - --lower-case-table-names=1
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-name-resolve=OFF
+      - --mysqlx=OFF
+    environment:
+      MYSQL_DATABASE: healthcare_ai_db
+      # Root can only log in from inside, and the port is not published.
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+      MYSQL_ROOT_HOST: localhost
+    volumes:
+      - database:/var/lib/mysql
+      - ./database/schema/Current_Schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    ports:
+      # The website, which shares this network. Only for this computer.
+      - "127.0.0.1:8080:8000"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h127.0.0.1", "-P3307", "-uroot"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  app:
+    build: .
+    network_mode: "service:db"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:?Choose a password of at least 8 characters}
+    volumes:
+      - state:/state
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  database:
+  state:

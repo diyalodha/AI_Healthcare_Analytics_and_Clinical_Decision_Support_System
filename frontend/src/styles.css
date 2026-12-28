@@ -238,6 +238,11 @@ a.tile:hover { border-color: var(--tone); transform: translateY(-2px); }
 .facts dt { color: var(--ink-2); font-size: .92rem; }
 .facts dd { margin: 0; overflow-wrap: anywhere; font-weight: 650; font-size: 1.05rem; }
 .list { list-style: none; margin: 0 0 .9rem; padding: 0; }
+.summary h2 { margin-top: 0; }
+.summary dl { margin: 0 0 .75rem; }
+.summary dl > div { display: grid; grid-template-columns: 9.5rem 1fr; gap: 1rem; padding: .5rem 0; border-top: 1px solid var(--line); }
+.summary dt { font-weight: 700; }
+.summary dd { margin: 0; }
 .card.list { padding: .4rem 1.45rem; }
 .list li { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; padding: .65rem 0; border-bottom: 1px solid var(--line); }
 .list li > span:last-child { grid-column: 1 / -1; color: var(--ink-2); font-size: .95rem; }
@@ -484,6 +489,11 @@ select.small { min-height: 2.1rem; width: auto; padding: .2rem .5rem; border-rad
 .confusion th, .confusion td { border: 0; }
 .confusion th { background: none; }
 .confusion td { background: color-mix(in srgb, var(--main) var(--part), var(--surface)); border-radius: 8px; }
+.heat { font-size: .8125rem; }
+.heat :is(th, td) { padding-inline: .4rem; }
+.heat :is(th, td):first-child { padding-left: 1rem; }
+.heat td { background: color-mix(in srgb, var(--main) var(--part), var(--surface)); }
+.heat th[scope=row] { border-bottom-color: var(--line); }
 .confusion td strong { display: block; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .confusion td small { color: var(--ink); }
 .axes { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .75rem; }
@@ -550,6 +560,7 @@ summary { cursor: pointer; color: var(--accent); }
   .search-button { flex: none; width: 2.5rem; height: 2.5rem; padding: 0; justify-content: center; border-color: transparent; background: none; }
   .page-head { padding: 1.2rem; }
   .page-head .pulse { display: none; }
+  .summary dl > div { grid-template-columns: 1fr; gap: 0; }
   .side, .small .side { display: none; position: static; height: auto; }
   .side.open { display: block; }
   .small .side .name { position: static; width: auto; height: auto; clip-path: none; }

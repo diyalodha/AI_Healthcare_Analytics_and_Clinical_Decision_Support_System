@@ -6,7 +6,7 @@ Current row counts are in `Database_Validation_Report.md` and `Data_Dictionary.m
 
 ## Real public datasets
 
-The AI models are trained on real public datasets in `datasets/external/`, not on the synthetic data. `AI_Model_Documentation.md` describes them and how to download them.
+The AI models are trained on real public datasets in `datasets/external/`, not on the synthetic data. `AI_Model_Documentation.md` describes them and how to download them. `Data_Exploration.md` shows what they contain.
 
 ## Prescription files
 

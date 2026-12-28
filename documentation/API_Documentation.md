@@ -94,6 +94,9 @@ All paths except `/health` start with `/api/v1`.
 | PATCH | `/follow-ups/{followup_id}` | Record the outcome of a follow-up, once | Doctor |
 | GET | `/analytics/totals` | Patients by age, and Medium and High results by risk; counted again after ten minutes | Logged in |
 | GET | `/analytics/models` | Test results of each model, with its confusion matrix, and by estimated risk, sex and age | Logged in |
+| GET | `/analytics/high-by-age` | Patients with a High estimate for at least one disease, by age; counted again after ten minutes | Logged in |
+| GET | `/analytics/comparison` | Test results of the models in use beside gradient boosting and a neural network | Logged in |
+| GET | `/analytics/exploration` | Counts of the real public data by age, sex, BMI, smoking and earlier hospital stays | Logged in |
 | GET | `/analytics/predictions` | When the models last ran, for how many patients, and how often doctors agreed | Logged in |
 | GET | `/analytics/stays` | Admissions and discharges by month, and length of stay; counted again after ten minutes | Logged in |
 | GET | `/analytics/lab` | Lab results below and above their normal range, by test and year; counted again after ten minutes | Logged in |

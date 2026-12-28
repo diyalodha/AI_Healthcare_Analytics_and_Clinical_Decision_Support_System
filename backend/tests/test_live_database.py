@@ -322,6 +322,22 @@ def test_hospital_totals(client):
     assert names and len(names) == len(set(names))
 
 
+def test_high_estimates_by_age(client):
+    ages = {row["ages"]: row["patients"] for row in client.get(
+        "/api/v1/analytics/totals").json()["ages"]}
+    high = {row["ages"]: row["patients"] for row in client.get(
+        "/api/v1/analytics/high-by-age").json()}
+    assert high and "0-9" not in high
+    assert all(0 < high[key] <= ages[key] for key in high)
+    assert sum(high.values()) == get_database().fetch_one(
+        "SELECT COUNT(DISTINCT r.Patient_ID) AS n "
+        "FROM disease_risk_predictions r "
+        "JOIN patients p ON p.Patient_ID = r.Patient_ID "
+        "WHERE r.Risk_Level = 'High' AND r.Created_By = 'ML_MODEL' "
+        "AND r.Is_Active = 1 AND COALESCE(r.Is_Deleted, 0) = 0 "
+        "AND COALESCE(p.Is_Deleted, 0) = 0")["n"]
+
+
 def test_stays_and_lab_totals(client):
     db = get_database()
     stays = client.get("/api/v1/analytics/stays").json()

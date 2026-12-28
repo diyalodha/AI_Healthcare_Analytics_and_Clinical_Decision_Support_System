@@ -175,6 +175,87 @@ export const currentMedicines = (prescriptions, now = today()) =>
     .filter((m) => m.last_day >= now)
     .sort((a, b) => a.last_day.localeCompare(b.last_day));
 
+/** "a, b and c" */
+export const listing = (words) => (words.length < 2 ? words.join("")
+  : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+
+const VITAL_NAMES = [
+  ["blood pressure", ["blood_pressure_systolic", "blood_pressure_diastolic"]],
+  ["heart rate", ["heart_rate_bpm"]], ["oxygen", ["oxygen_saturation"]],
+  ["temperature", ["temperature_c"]], ["breathing rate", ["respiratory_rate"]],
+];
+
+/**
+ * A record in a few plain sentences, as [topic, text].
+ *
+ * Fixed rules only repeat what is recorded; nothing is guessed. estimates:
+ * {name, level, risk_percent, reasons} that this reader may see.
+ */
+export function summarise({
+  patient: p, allergies, diagnoses, prescriptions, vitals, results,
+  followUps, estimates, now = today(),
+}) {
+  const [year, month, date] = now.split("-").map(Number);
+  const years = age(p.date_of_birth, new Date(year, month - 1, date));
+  const names = (status) => [...new Set(diagnoses.filter((d) =>
+    d.diagnosis_status === status).map((d) => d.disease_name))];
+  const lines = [["Patient", [
+    `${years} years old`, p.gender?.toLowerCase(),
+    typeof p.bmi === "number" && `BMI ${p.bmi}`,
+    p.smoking_status && `smoking: ${p.smoking_status.toLowerCase()}`,
+  ].filter(Boolean).join(", ") + "."]];
+
+  const diseases = [["Confirmed", "Confirmed"], ["Under Evaluation", "Being checked"],
+    ["Resolved", "Resolved"]].map(([status, word]) => [word, names(status)])
+    .filter(([, found]) => found.length)
+    .map(([word, found]) => `${word}: ${listing(found)}.`);
+  lines.push(["Diagnoses", diseases.join(" ") || "None are recorded."]);
+  lines.push(["Allergies", allergies.length ? `${listing(allergies.map((a) =>
+    `${a.name} (${a.severity.toLowerCase()})`))}.` : "None are recorded."]);
+
+  const medicines = [...new Set(currentMedicines(prescriptions, now)
+    .map((m) => m.medication_name))];
+  lines.push(["Medicines", medicines.length ? `Now taking ${listing(medicines)}.`
+    : "No prescribed medicine is planned for today."]);
+
+  const [latest] = vitals;
+  if (latest) {
+    // The normal ranges are for adults.
+    const notes = years < 18 ? [] : VITAL_NAMES.map(([name, keys]) =>
+      [name, vitalNote(latest, keys)]).filter(([, note]) => note && note !== "Normal")
+      .map(([name, note]) => (note === "Check" ? `${name} needs checking`
+        : `${name} ${note === "Outside" ? "outside" : note.toLowerCase()} the normal range`));
+    lines.push(["Vital signs", `On ${day(latest.recorded_datetime)}: ${
+      years < 18 ? "recorded; the normal ranges here are for adults only"
+        : listing(notes) || "nothing outside the normal ranges"}.`]);
+  }
+  const outside = latestTests(results).filter(outsideRange);
+  if (results.length) {
+    lines.push(["Lab", outside.length ? `Latest result outside its range: ${listing(
+      outside.map((r) => `${r.test_name} (${outsideRange(r).toLowerCase()})`))}.`
+      : "No latest result is outside its range."]);
+  }
+
+  const high = estimates.filter((e) => e.level === "High");
+  const notable = high.length ? high : estimates.filter((e) => e.level === "Medium");
+  if (notable.length) {
+    lines.push([`${notable[0].level} estimates`, notable.map((e) => {
+      const why = (e.reasons ? reasonList(e.reasons) : [])
+        .filter((r) => r.effect > 0).slice(0, 3).map((r) => r.label);
+      const size = typeof e.risk_percent === "number"
+        ? ` ${percent(e.risk_percent)}` : ", set by the doctor";
+      return `${sentence(e.name)}${size}${
+        why.length ? `, raised most by: ${listing(why)}` : ""}.`;
+    }).join(" ")]);
+  }
+  const next = followUps.filter((f) => f.status === "Scheduled")
+    .sort((a, b) => a.planned_date.localeCompare(b.planned_date))[0];
+  lines.push(["Next step", next
+    ? `${next.purpose || "Follow-up"}, planned for ${day(next.planned_date)}.`
+    : "No follow-up is planned."]);
+  return lines;
+}
+
 /** Rows as a file for spreadsheet programs, without internal numbers. */
 export function toCsv(rows) {
   if (!rows.length) return "";

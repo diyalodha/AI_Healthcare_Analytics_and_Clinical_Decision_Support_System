@@ -167,3 +167,34 @@ test("changing the own password is possible, but never required", async (t) => {
   await page.getByText("Your password was changed").waitFor();
   assert.ok(await getToken(username, "eight888"));
 });
+
+test("the real data, the compared methods and a summary", async (t) => {
+  const page = await visitor(t);
+  await logIn(page, await newUser("Doctor"), PASSWORD);
+  await dashboard(page);
+  await page.goto(`${URL_BASE}/analytics?view=data`);
+  await page.getByText("3,70,273").first().waitFor();
+  const top = page.locator("p", { hasText: "is most common at ages" });
+  assert.match(await top.innerText(), /^Diabetes is most common at ages 75-79: 22\.6%/);
+  await page.getByRole("combobox", { name: "Disease" }).selectOption("asthma");
+  assert.match(await top.innerText(), /^Asthma is most common at ages 18-24/);
+  // All 13 age groups can be seen without scrolling.
+  assert.ok(await page.locator(".heat").evaluate((table) =>
+    table.offsetWidth <= table.parentElement.clientWidth));
+  await checkPage(page);
+
+  await page.goto(`${URL_BASE}/analytics`);
+  const row = page.locator("tr", { hasText: "Stroke" }).last();
+  await page.getByText(/better by at most 0\.004/).waitFor();
+  assert.match(await row.innerText(), /0\.795\s+0\.800\s+0\.799/);
+  await page.getByText("Patients with a High estimate for at least one disease, by age").waitFor();
+  await page.getByRole("combobox", { name: "Measure" }).selectOption("recall_percent");
+  await checkPage(page);
+
+  await page.goto(`${URL_BASE}/patients`);
+  await page.locator("tbody a").first().click();
+  const summary = page.locator(".summary");
+  await summary.getByText(/years old/).waitFor();
+  await summary.getByText("Put together by fixed rules").waitFor();
+  await checkPage(page);
+});

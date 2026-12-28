@@ -54,6 +54,9 @@ datasets/synthetic/*_old*
 # Generated model artifacts
 *.pkl
 *.joblib
+# The small trained models that the API and the Docker demo need.
+!models/trained/multi_disease_risk_v1/*.joblib
+!models/trained/readmission_risk_v1.joblib
 *.h5
 *.keras
 *.pt

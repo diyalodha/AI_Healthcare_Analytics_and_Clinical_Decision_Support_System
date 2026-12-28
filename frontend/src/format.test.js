@@ -6,7 +6,7 @@ import {
   addUp, age, averageIn, axisTop, changeIn, comparedWithAverage,
   currentMedicines, day, fullMonths, latestTests, plusDays, toCsv, today,
   vitalNote,
-  greeting, monthName, reasonList, series, outsideRange, sortRows, sumBy,
+  greeting, listing, monthName, summarise, reasonList, series, outsideRange, sortRows, sumBy,
 } from "./format.js";
 
 const explanation = "Estimated risk of COPD: 31.2%. The average in the "
@@ -179,4 +179,46 @@ test("an estimate as 100 people", () => {
     + "were back in hospital within 30 days.");
   assert.equal(asHundred("copd", "COPD", similar(70, null, 263, 210)).range,
     "70% or more");
+});
+
+test("a summary only repeats the record", () => {
+  const record = {
+    now: "2026-03-10",
+    patient: { date_of_birth: "1956-03-11", gender: "Female", bmi: 31.2,
+      smoking_status: "Never" },
+    allergies: [{ name: "Penicillin", severity: "Severe" }],
+    diagnoses: [
+      { disease_name: "Asthma", diagnosis_status: "Confirmed" },
+      { disease_name: "Asthma", diagnosis_status: "Confirmed" },
+      { disease_name: "Stroke", diagnosis_status: "Confirmed" },
+      { disease_name: "Migraine", diagnosis_status: "Under Evaluation" }],
+    prescriptions: [{ prescription_id: "p", prescription_status: "Active",
+      prescription_date: "2026-03-09T09:00:00",
+      medications: [{ medication_id: "m", medication_name: "Metformin", duration_days: 5 }] }],
+    vitals: [], results: [], followUps: [
+      { status: "Scheduled", planned_date: "2026-05-01", purpose: "Later" },
+      { status: "Scheduled", planned_date: "2026-04-01", purpose: "Blood test" },
+      { status: "Completed", planned_date: "2026-01-01", purpose: "Past" }],
+    estimates: [
+      { name: "COPD", level: "High", risk_percent: 31.2, reasons: { explanation,
+        contributions: { Asthma: -0.3, Smoking: 1.1, BMI: 0.2, Sex: 0.01 } } },
+      { name: "stroke", level: "Medium", risk_percent: 7 }],
+  };
+  const found = Object.fromEntries(summarise(record));
+  // Still 69 on the day before the birthday.
+  assert.equal(found.Patient, "69 years old, female, BMI 31.2, smoking: never.");
+  assert.equal(found.Diagnoses,
+    "Confirmed: Asthma and Stroke. Being checked: Migraine.");
+  assert.equal(found.Allergies, "Penicillin (severe).");
+  assert.equal(found.Medicines, "Now taking Metformin.");
+  assert.equal(found["High estimates"],
+    "COPD 31.2%, raised most by: Current smoker and BMI 45.7.");
+  assert.match(found["Next step"], /^Blood test, planned for 1 Apr/);
+  assert.ok(!("Medium estimates" in found) && !("Lab" in found));
+
+  const empty = Object.fromEntries(summarise({ ...record, allergies: [],
+    diagnoses: [], prescriptions: [], followUps: [], estimates: [] }));
+  assert.equal(empty.Diagnoses, "None are recorded.");
+  assert.ok(!Object.keys(empty).some((key) => key.includes("estimates")));
+  assert.equal(listing(["a", "b", "c"]), "a, b and c");
 });

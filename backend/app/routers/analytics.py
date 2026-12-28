@@ -13,7 +13,8 @@ from fastapi import APIRouter, HTTPException
 from ..config import PROJECT_ROOT
 from ..dependencies import DatabaseDep, not_deleted
 from ..schemas import (
-    HospitalTotals, LabTotals, ModelReport, PredictionActivity, Stays, Totals,
+    AgeGroup, Exploration, HospitalTotals, LabTotals, MethodComparison,
+    ModelReport, PredictionActivity, Stays, Totals,
 )
 from .risks import BY_WORDING, DISEASES, READMISSION, from_model, risk_name
 
@@ -23,6 +24,9 @@ router = APIRouter(prefix="/analytics", tags=["Analytics"])
 MODEL_DIR = PROJECT_ROOT / "models/trained"
 # Counting takes a few seconds, so a result is reused for ten minutes.
 KEEP_SECONDS = 600
+# Ten years of age as a number: 0, 1, and so on up to 8 for 80 and older.
+DECADE = """LEAST(FLOOR(TIMESTAMPDIFF(
+    YEAR, p.Date_of_Birth, CURDATE()) / 10), 8)"""
 # One lock for each result, so that one count does not hold up another.
 _locks = defaultdict(threading.Lock)
 _saved: dict = {}
@@ -53,12 +57,18 @@ def in_parts(db, sql: str) -> list[dict]:
             for row in rows]
 
 
+def decades(rows) -> list[dict]:
+    """Numbers for each ten years of age, with the ages in words."""
+    return [{
+        "ages": ("80+" if row["decade"] == 8 else
+                 f"{row['decade'] * 10}-{row['decade'] * 10 + 9}"),
+        "patients": row["patients"]} for row in rows]
+
+
 def count_totals(db) -> dict:
     ages = db.fetch_all(
         f"""
-        SELECT LEAST(FLOOR(TIMESTAMPDIFF(
-                   YEAR, p.Date_of_Birth, CURDATE()) / 10), 8) AS decade,
-               COUNT(*) AS patients
+        SELECT {DECADE} AS decade, COUNT(*) AS patients
         FROM patients p WHERE {not_deleted('p')}
         GROUP BY decade ORDER BY decade
         """)
@@ -92,10 +102,7 @@ def count_totals(db) -> dict:
     return {
         "counted_at": datetime.now().replace(microsecond=0),
         "patients": sum(row["patients"] for row in ages),
-        "ages": [{
-            "ages": ("80+" if row["decade"] == 8 else
-                     f"{row['decade'] * 10}-{row['decade'] * 10 + 9}"),
-            "patients": row["patients"]} for row in ages],
+        "ages": decades(ages),
         "results": results,
     }
 
@@ -104,6 +111,25 @@ def count_totals(db) -> dict:
 def totals(db: DatabaseDep):
     """Patients by age, and Medium and High results by risk."""
     return kept("totals", db, count_totals)
+
+
+def count_high_by_age(db) -> list[dict]:
+    # A disease is only estimated for adults.
+    return decades(db.fetch_all(
+        f"""
+        SELECT {DECADE} AS decade, COUNT(DISTINCT p.Patient_ID) AS patients
+        FROM disease_risk_predictions r
+        JOIN patients p ON p.Patient_ID = r.Patient_ID
+        WHERE {from_model('r')} AND r.Risk_Level = 'High'
+          AND {not_deleted('p')}
+        GROUP BY decade ORDER BY decade
+        """))
+
+
+@router.get("/high-by-age", response_model=list[AgeGroup])
+def high_by_age(db: DatabaseDep):
+    """Patients with a High estimate for at least one disease, by age."""
+    return kept("high by age", db, count_high_by_age)
 
 
 def count_hospital(db) -> dict:
@@ -317,3 +343,57 @@ def models():
     except OSError:
         raise HTTPException(
             503, "The model results are not available.") from None
+
+
+@lru_cache
+def read_comparison() -> list[dict]:
+    found = json.loads((MODEL_DIR / "comparison.json").read_text("utf-8"))
+    in_use = {risk: f"multi_disease_risk_v1/{risk}" for risk in DISEASES}
+    in_use["readmission"] = "readmission_risk_v1"
+    result = []
+    for risk, methods in found["results"].items():
+        details = json.loads(
+            (MODEL_DIR / f"{in_use[risk]}.json").read_text("utf-8"))
+        # Results of other models must not appear beside the ones in use.
+        if details["model_sha256"] != found["models"][risk]:
+            raise ValueError("The comparison is out of date.")
+        result.append({
+            "risk": risk,
+            "name": DISEASES[risk][1] if risk in DISEASES else READMISSION,
+            "network_layers": methods["neural_network"]["layers"],
+            "methods": [{
+                "method": method, "auc": row["test"]["auc"],
+                "f1": row["test"]["f1"],
+                **{f"{key}_percent": 100 * row["test"][key]
+                   for key in ("accuracy", "precision", "recall")},
+            } for method, row in methods.items()]})
+    return result
+
+
+@router.get("/comparison", response_model=list[MethodComparison])
+def comparison():
+    """The method in use beside gradient boosting and a neural network."""
+    try:
+        return read_comparison()
+    except (OSError, KeyError, ValueError):
+        raise HTTPException(
+            503, "The comparison is not available. Run "
+                 "backend.ml.compare_methods.") from None
+
+
+@lru_cache
+def read_exploration() -> dict:
+    found = json.loads((MODEL_DIR / "exploration.json").read_text("utf-8"))
+    return {**found, "names": {
+        risk: name for risk, (_, name, _) in DISEASES.items()}}
+
+
+@router.get("/exploration", response_model=Exploration)
+def exploration():
+    """The real public data the models learned from, as counts."""
+    try:
+        return read_exploration()
+    except (OSError, ValueError):
+        raise HTTPException(
+            503, "The data is not available. Run "
+                 "backend.ml.explore_data.") from None

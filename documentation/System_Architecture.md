@@ -15,7 +15,7 @@ How the parts of the system work together. For details, see `Data_Dictionary.md`
 | Data scripts | Python, pandas | Create the synthetic data, load it, and check it against its source files |
 | Model scripts | Python, scikit-learn | Train and test the models on public data, and score the patients |
 
-The website, the API and the database run on one computer. The API also serves the finished website, so users need only one address: http://127.0.0.1:8000.
+The website, the API and the database run on one computer. `docker-compose.yml` starts a separate demo with made-up patients in two containers: one for MySQL, one for the API and the website. The API also serves the finished website, so users need only one address: http://127.0.0.1:8000.
 
 ## Two kinds of data
 
@@ -71,7 +71,8 @@ The system keeps two kinds of data strictly apart:
 | Decision | Reason |
 |---|---|
 | Separate model for each disease | Each can use the patient's other diseases as inputs, and it scored higher than one combined model |
-| Logistic regression | Almost as accurate as gradient boosting, and its reasons can be calculated exactly |
+| Logistic regression | Almost as accurate as gradient boosting and a neural network, and its reasons can be calculated exactly |
+| The patient summary follows fixed rules | It repeats only what is recorded. A language model could add something that is not in the record |
 | Predictions are saved, not calculated on every visit | Pages open faster, and each result can be traced to the model version that made it |
 | A doctor must review before the patient sees a result | A statistical estimate is not a diagnosis |
 | Guideline steps are fixed rules with a source | Advice must be traceable. It is not written by an AI |

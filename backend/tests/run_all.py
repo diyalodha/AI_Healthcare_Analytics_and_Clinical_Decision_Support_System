@@ -12,7 +12,6 @@ Needs MySQL's programs, the trained model files, Google Chrome or Edge, and
 the website's packages (npm.cmd install in frontend).
 """
 
-import getpass
 import os
 import re
 import secrets
@@ -23,15 +22,11 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
-from unittest import mock
 
 import mysql.connector
 
-from backend import (
-    create_api_user, setup_decision_support, setup_login, setup_portals,
-)
+from backend import create_api_user, setup_portals
 from backend.app.config import PROJECT_ROOT
-from backend.app.security import hash_password
 from backend.tests import made_up_patients
 
 
@@ -120,37 +115,9 @@ def make_database(port: int, api_password: str, admin_password: str) -> None:
             "-h127.0.0.1", f"-P{port}", "-uroot", DATABASE],
             stdin=file, check=True)
     cursor.execute(f"USE {DATABASE}")
-    made_up_patients.fill(connection)
-
-    # The same accounts, roles and permissions as in the project.
-    account = setup_login.API_ACCOUNT
-    cursor.execute(f"CREATE USER {account} IDENTIFIED BY %s", (api_password,))
-    for table in create_api_user.TABLES:
-        cursor.execute(f"GRANT SELECT ON {table} TO {account}")
-    for grant in setup_login.GRANTS:
-        cursor.execute(f"GRANT {grant} TO {account}")
-    cursor.executemany(
-        "INSERT INTO roles (Role_Name, Role_Description, "
-        "Can_View_Patient_Data, Can_View_AI_Predictions, "
-        "Can_Approve_Recommendations, Can_Manage_Users) "
-        "VALUES (%s, %s, %s, %s, %s, %s)", setup_login.ROLES)
-    cursor.execute(
-        "INSERT INTO users (Username, Password_Hash, Full_Name, User_Type, "
-        "Role_Name, Password_Last_Changed) VALUES "
-        "('testadmin', %s, 'Test Admin', 'Admin', 'Admin', UTC_TIMESTAMP())",
-        (hash_password(admin_password),))
-    connection.commit()
-
-    # Loaded here because it is slow and only needed now.
-    from backend.ml import predict_patients
-    with (mock.patch.object(getpass, "getpass", lambda *_: ""),
-          mock.patch.object(sys, "argv", ["", "--apply", "--port",
-                                          str(port)])):
-        if predict_patients.main():
-            raise SystemExit("STOPPED: the predictions were not saved.")
-    setup_decision_support.prepare(connection)
-    # Twice, because it must be safe to run again.
-    setup_portals.prepare(connection)
+    made_up_patients.prepare(
+        connection, port, api_password, "testadmin", admin_password)
+    # Again, because it must be safe to run twice.
     setup_portals.prepare(connection)
     connection.close()
 

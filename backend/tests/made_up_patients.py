@@ -1,13 +1,21 @@
 """Fills an empty test database with made-up patients.
 
-Used only by run_all.py, on its own temporary MySQL server. Nothing here
-is real, and it is never used to train a model or loaded into the project
-database. The same data is made every time.
+Used only by run_all.py and by the Docker demo (docker_start.py), each on
+its own MySQL server. Nothing here is real, and it is never used to train a
+model or loaded into the project database. The same data is made every time.
 """
 
+import getpass
 import random
+import sys
 from datetime import date, datetime, timedelta
+from unittest import mock
 from uuid import NAMESPACE_URL, uuid5
+
+from backend import (
+    create_api_user, setup_decision_support, setup_login, setup_portals,
+)
+from backend.app.security import hash_password
 
 
 # The doctor with the most patients, whom the browser tests log in as.
@@ -174,3 +182,43 @@ def fill(connection) -> None:
             f"VALUES ({', '.join(['%s'] * len(columns))})",
             [tuple(row[c] for c in columns) for row in found])
     connection.commit()
+
+
+def prepare(connection, port: int, api_password: str, admin: str,
+            admin_password: str) -> None:
+    """Patients, accounts and estimates in an empty database.
+
+    The server must be a temporary one whose root user has no password.
+    """
+    assert port != 3306
+    fill(connection)
+
+    # The same accounts, roles and permissions as in the project.
+    account = setup_login.API_ACCOUNT
+    cursor = connection.cursor()
+    cursor.execute(f"CREATE USER {account} IDENTIFIED BY %s", (api_password,))
+    for table in create_api_user.TABLES:
+        cursor.execute(f"GRANT SELECT ON {table} TO {account}")
+    for grant in setup_login.GRANTS:
+        cursor.execute(f"GRANT {grant} TO {account}")
+    cursor.executemany(
+        "INSERT INTO roles (Role_Name, Role_Description, "
+        "Can_View_Patient_Data, Can_View_AI_Predictions, "
+        "Can_Approve_Recommendations, Can_Manage_Users) "
+        "VALUES (%s, %s, %s, %s, %s, %s)", setup_login.ROLES)
+    cursor.execute(
+        "INSERT INTO users (Username, Password_Hash, Full_Name, User_Type, "
+        "Role_Name, Password_Last_Changed) VALUES "
+        "(%s, %s, 'Test Admin', 'Admin', 'Admin', UTC_TIMESTAMP())",
+        (admin, hash_password(admin_password)))
+    connection.commit()
+
+    # Loaded here because it is slow and only needed now.
+    from backend.ml import predict_patients
+    with (mock.patch.object(getpass, "getpass", lambda *_: ""),
+          mock.patch.object(sys, "argv", ["", "--apply", "--port",
+                                          str(port)])):
+        if predict_patients.main():
+            raise SystemExit("STOPPED: the predictions were not saved.")
+    setup_decision_support.prepare(connection)
+    setup_portals.prepare(connection)

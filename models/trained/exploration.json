@@ -1,0 +1,564 @@
+{
+ "survey": {
+  "name": "CDC BRFSS 2023",
+  "took_part": 433323,
+  "used": 370273,
+  "missing": {
+   "Age": 7779,
+   "BMI": 40535,
+   "Smoking": 23062,
+   "hypertension": 1919,
+   "heart_disease": 4585,
+   "stroke": 1474,
+   "diabetes": 984,
+   "copd": 2066,
+   "asthma": 1701,
+   "kidney_disease": 1892
+  },
+  "cases": {
+   "hypertension": 151392,
+   "heart_disease": 31692,
+   "stroke": 15659,
+   "diabetes": 50878,
+   "copd": 28190,
+   "asthma": 55032,
+   "kidney_disease": 17654
+  },
+  "by_age": [
+   {
+    "group": "18-24",
+    "people": 22742,
+    "cases": {
+     "hypertension": 1979,
+     "heart_disease": 144,
+     "stroke": 83,
+     "diabetes": 252,
+     "copd": 310,
+     "asthma": 4209,
+     "kidney_disease": 166
+    }
+   },
+   {
+    "group": "25-29",
+    "people": 18161,
+    "cases": {
+     "hypertension": 2151,
+     "heart_disease": 152,
+     "stroke": 89,
+     "diabetes": 301,
+     "copd": 318,
+     "asthma": 3263,
+     "kidney_disease": 152
+    }
+   },
+   {
+    "group": "30-34",
+    "people": 21145,
+    "cases": {
+     "hypertension": 3144,
+     "heart_disease": 230,
+     "stroke": 146,
+     "diabetes": 557,
+     "copd": 480,
+     "asthma": 3678,
+     "kidney_disease": 206
+    }
+   },
+   {
+    "group": "35-39",
+    "people": 23443,
+    "cases": {
+     "hypertension": 4511,
+     "heart_disease": 341,
+     "stroke": 252,
+     "diabetes": 993,
+     "copd": 669,
+     "asthma": 3898,
+     "kidney_disease": 318
+    }
+   },
+   {
+    "group": "40-44",
+    "people": 24687,
+    "cases": {
+     "hypertension": 6143,
+     "heart_disease": 529,
+     "stroke": 363,
+     "diabetes": 1554,
+     "copd": 850,
+     "asthma": 3904,
+     "kidney_disease": 452
+    }
+   },
+   {
+    "group": "45-49",
+    "people": 23620,
+    "cases": {
+     "hypertension": 7160,
+     "heart_disease": 739,
+     "stroke": 501,
+     "diabetes": 2302,
+     "copd": 997,
+     "asthma": 3886,
+     "kidney_disease": 526
+    }
+   },
+   {
+    "group": "50-54",
+    "people": 27450,
+    "cases": {
+     "hypertension": 10356,
+     "heart_disease": 1374,
+     "stroke": 854,
+     "diabetes": 3666,
+     "copd": 1557,
+     "asthma": 4235,
+     "kidney_disease": 924
+    }
+   },
+   {
+    "group": "55-59",
+    "people": 30131,
+    "cases": {
+     "hypertension": 13072,
+     "heart_disease": 2196,
+     "stroke": 1224,
+     "diabetes": 4958,
+     "copd": 2431,
+     "asthma": 4644,
+     "kidney_disease": 1308
+    }
+   },
+   {
+    "group": "60-64",
+    "people": 36818,
+    "cases": {
+     "hypertension": 17882,
+     "heart_disease": 3467,
+     "stroke": 1808,
+     "diabetes": 6771,
+     "copd": 3796,
+     "asthma": 5330,
+     "kidney_disease": 1744
+    }
+   },
+   {
+    "group": "65-69",
+    "people": 40547,
+    "cases": {
+     "hypertension": 22087,
+     "heart_disease": 4480,
+     "stroke": 2188,
+     "diabetes": 8150,
+     "copd": 4431,
+     "asthma": 5630,
+     "kidney_disease": 2412
+    }
+   },
+   {
+    "group": "70-74",
+    "people": 38175,
+    "cases": {
+     "hypertension": 22761,
+     "heart_disease": 5535,
+     "stroke": 2451,
+     "diabetes": 8235,
+     "copd": 4459,
+     "asthma": 5087,
+     "kidney_disease": 2977
+    }
+   },
+   {
+    "group": "75-79",
+    "people": 30189,
+    "cases": {
+     "hypertension": 18983,
+     "heart_disease": 5359,
+     "stroke": 2381,
+     "diabetes": 6829,
+     "copd": 3869,
+     "asthma": 3719,
+     "kidney_disease": 2792
+    }
+   },
+   {
+    "group": "80+",
+    "people": 33165,
+    "cases": {
+     "hypertension": 21163,
+     "heart_disease": 7146,
+     "stroke": 3319,
+     "diabetes": 6310,
+     "copd": 4023,
+     "asthma": 3549,
+     "kidney_disease": 3677
+    }
+   }
+  ],
+  "by_sex": [
+   {
+    "group": "Female",
+    "people": 190374,
+    "cases": {
+     "hypertension": 73501,
+     "heart_disease": 12594,
+     "stroke": 8075,
+     "diabetes": 24871,
+     "copd": 16025,
+     "asthma": 33427,
+     "kidney_disease": 9743
+    }
+   },
+   {
+    "group": "Male",
+    "people": 179899,
+    "cases": {
+     "hypertension": 77891,
+     "heart_disease": 19098,
+     "stroke": 7584,
+     "diabetes": 26007,
+     "copd": 12165,
+     "asthma": 21605,
+     "kidney_disease": 7911
+    }
+   }
+  ],
+  "by_smoking": [
+   {
+    "group": "Never",
+    "people": 225697,
+    "cases": {
+     "hypertension": 82737,
+     "heart_disease": 13704,
+     "stroke": 7156,
+     "diabetes": 27535,
+     "copd": 7067,
+     "asthma": 32037,
+     "kidney_disease": 9301
+    }
+   },
+   {
+    "group": "Former",
+    "people": 103217,
+    "cases": {
+     "hypertension": 50898,
+     "heart_disease": 13371,
+     "stroke": 5793,
+     "diabetes": 17648,
+     "copd": 12567,
+     "asthma": 15756,
+     "kidney_disease": 6577
+    }
+   },
+   {
+    "group": "Current",
+    "people": 41359,
+    "cases": {
+     "hypertension": 17757,
+     "heart_disease": 4617,
+     "stroke": 2710,
+     "diabetes": 5695,
+     "copd": 8556,
+     "asthma": 7239,
+     "kidney_disease": 1776
+    }
+   }
+  ],
+  "by_bmi": [
+   {
+    "group": "BMI below 18.5",
+    "people": 6227,
+    "cases": {
+     "hypertension": 1574,
+     "heart_disease": 511,
+     "stroke": 313,
+     "diabetes": 314,
+     "copd": 959,
+     "asthma": 922,
+     "kidney_disease": 302
+    }
+   },
+   {
+    "group": "BMI 18.5 to 25",
+    "people": 109618,
+    "cases": {
+     "hypertension": 30468,
+     "heart_disease": 7564,
+     "stroke": 4213,
+     "diabetes": 7363,
+     "copd": 7369,
+     "asthma": 13581,
+     "kidney_disease": 4088
+    }
+   },
+   {
+    "group": "BMI 25 to 30",
+    "people": 131820,
+    "cases": {
+     "hypertension": 54009,
+     "heart_disease": 11528,
+     "stroke": 5430,
+     "diabetes": 16244,
+     "copd": 8573,
+     "asthma": 17355,
+     "kidney_disease": 5852
+    }
+   },
+   {
+    "group": "BMI 30 to 40",
+    "people": 102266,
+    "cases": {
+     "hypertension": 53331,
+     "heart_disease": 10097,
+     "stroke": 4730,
+     "diabetes": 21088,
+     "copd": 8806,
+     "asthma": 17795,
+     "kidney_disease": 5939
+    }
+   },
+   {
+    "group": "BMI of 40 or more",
+    "people": 20342,
+    "cases": {
+     "hypertension": 12010,
+     "heart_disease": 1992,
+     "stroke": 973,
+     "diabetes": 5869,
+     "copd": 2483,
+     "asthma": 5379,
+     "kidney_disease": 1473
+    }
+   }
+  ],
+  "number_of_diseases": [
+   162452,
+   116714,
+   56073,
+   22975,
+   8513,
+   2729,
+   704,
+   113
+  ],
+  "together": {
+   "hypertension": {
+    "heart_disease": 23377,
+    "stroke": 11258,
+    "diabetes": 37360,
+    "copd": 17394,
+    "asthma": 24616,
+    "kidney_disease": 13262
+   },
+   "heart_disease": {
+    "hypertension": 23377,
+    "stroke": 5403,
+    "diabetes": 10481,
+    "copd": 6994,
+    "asthma": 5952,
+    "kidney_disease": 4958
+   },
+   "stroke": {
+    "hypertension": 11258,
+    "heart_disease": 5403,
+    "diabetes": 4878,
+    "copd": 3254,
+    "asthma": 3236,
+    "kidney_disease": 2287
+   },
+   "diabetes": {
+    "hypertension": 37360,
+    "heart_disease": 10481,
+    "stroke": 4878,
+    "copd": 7075,
+    "asthma": 9477,
+    "kidney_disease": 7033
+   },
+   "copd": {
+    "hypertension": 17394,
+    "heart_disease": 6994,
+    "stroke": 3254,
+    "diabetes": 7075,
+    "asthma": 11020,
+    "kidney_disease": 3378
+   },
+   "asthma": {
+    "hypertension": 24616,
+    "heart_disease": 5952,
+    "stroke": 3236,
+    "diabetes": 9477,
+    "copd": 11020,
+    "kidney_disease": 3606
+   },
+   "kidney_disease": {
+    "hypertension": 13262,
+    "heart_disease": 4958,
+    "stroke": 2287,
+    "diabetes": 7033,
+    "copd": 3378,
+    "asthma": 3606
+   }
+  }
+ },
+ "hospital": {
+  "name": "Diabetes 130-US Hospitals 1999-2008",
+  "stays": 99340,
+  "readmitted": 11314,
+  "by_prior_stays": [
+   {
+    "group": "0",
+    "stays": 66242,
+    "readmitted": 5690
+   },
+   {
+    "group": "1",
+    "stays": 18984,
+    "readmitted": 2516
+   },
+   {
+    "group": "2",
+    "stays": 7300,
+    "readmitted": 1309
+   },
+   {
+    "group": "3",
+    "stays": 3271,
+    "readmitted": 688
+   },
+   {
+    "group": "4",
+    "stays": 1574,
+    "readmitted": 380
+   },
+   {
+    "group": "5 or more",
+    "stays": 1969,
+    "readmitted": 731
+   }
+  ],
+  "by_age": [
+   {
+    "group": "0-9",
+    "stays": 160,
+    "readmitted": 3
+   },
+   {
+    "group": "10-19",
+    "stays": 690,
+    "readmitted": 40
+   },
+   {
+    "group": "20-29",
+    "stays": 1649,
+    "readmitted": 236
+   },
+   {
+    "group": "30-39",
+    "stays": 3764,
+    "readmitted": 424
+   },
+   {
+    "group": "40-49",
+    "stays": 9607,
+    "readmitted": 1024
+   },
+   {
+    "group": "50-59",
+    "stays": 17060,
+    "readmitted": 1667
+   },
+   {
+    "group": "60-69",
+    "stays": 22058,
+    "readmitted": 2493
+   },
+   {
+    "group": "70-79",
+    "stays": 25329,
+    "readmitted": 3054
+   },
+   {
+    "group": "80-89",
+    "stays": 16434,
+    "readmitted": 2065
+   },
+   {
+    "group": "90-99",
+    "stays": 2589,
+    "readmitted": 308
+   }
+  ],
+  "by_days": [
+   {
+    "group": "1",
+    "stays": 13822,
+    "readmitted": 1160
+   },
+   {
+    "group": "2",
+    "stays": 16891,
+    "readmitted": 1704
+   },
+   {
+    "group": "3",
+    "stays": 17432,
+    "readmitted": 1883
+   },
+   {
+    "group": "4",
+    "stays": 13684,
+    "readmitted": 1641
+   },
+   {
+    "group": "5",
+    "stays": 9749,
+    "readmitted": 1196
+   },
+   {
+    "group": "6",
+    "stays": 7355,
+    "readmitted": 946
+   },
+   {
+    "group": "7",
+    "stays": 5696,
+    "readmitted": 747
+   },
+   {
+    "group": "8",
+    "stays": 4270,
+    "readmitted": 623
+   },
+   {
+    "group": "9",
+    "stays": 2879,
+    "readmitted": 411
+   },
+   {
+    "group": "10",
+    "stays": 2262,
+    "readmitted": 335
+   },
+   {
+    "group": "11",
+    "stays": 1770,
+    "readmitted": 192
+   },
+   {
+    "group": "12",
+    "stays": 1383,
+    "readmitted": 193
+   },
+   {
+    "group": "13",
+    "stays": 1152,
+    "readmitted": 149
+   },
+   {
+    "group": "14",
+    "stays": 995,
+    "readmitted": 134
+   }
+  ]
+ }
+}

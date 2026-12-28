@@ -1,41 +1,24 @@
 import { useParams } from "react-router";
 
-import { Level, Loaded, Table, useApi } from "../components.jsx";
+import { Level, Loaded, Table } from "../components.jsx";
 import {
   age, currentMedicines, day, dayAndTime, latestTests, outsideRange, percent,
   sentence,
 } from "../format.js";
 import Icon from "../icons.jsx";
+import { Summary, useRecord } from "./Summary.jsx";
 
 const range = (r) => (typeof r.reference_min_value === "number"
   ? `${r.reference_min_value} – ${r.reference_max_value}` : null);
 
-/** Only what a doctor has agreed with or corrected. */
-const reviewed = (risks) => [risks.diseases, risks.readmission].filter(Boolean)
-  .flatMap((group) => group.estimates)
-  .filter((e) => ["Approved", "Modified"].includes(e.review_status))
-  .map((e) => ({ risk: e.risk, name: e.name, level: e.doctor_level ?? e.level,
-    risk_percent: e.doctor_level ? null : e.risk_percent }));
-
 /** A record on one or two pages of paper. */
 export default function Report({ me }) {
   const { id = me.patient_id } = useParams();
-  const url = `/patients/${id}`;
-  const parts = [
-    useApi(url), useApi(`${url}/allergies`),
-    useApi(`${url}/diagnoses`, { page_size: 100 }),
-    useApi(`${url}/prescriptions`, { page_size: 100 }),
-    useApi(`${url}/vital-signs`, { page_size: 1 }),
-    useApi(`${url}/lab-results`, { page_size: 100 }),
-    useApi(`${url}/follow-ups`, { page_size: 100 }),
-    useApi(me.patient_id ? "/me/insights" : `${url}/risks`),
-  ];
-  const waiting = parts.find((part) => part.error || !part.data);
+  const { waiting, record } = useRecord(id, me);
   if (waiting) return <Loaded from={waiting}>{() => null}</Loaded>;
-  const [p, allergies, diagnoses, prescriptions, vitals, results, followUps,
-    risks] = parts.map((part) => part.data);
-  const insights = me.patient_id ? risks.insights : reviewed(risks);
-  const [v] = vitals.items;
+  const { patient: p, allergies, diagnoses, prescriptions, vitals, results,
+    followUps, estimates } = record;
+  const [v] = vitals;
   return (
     <article className="report">
       <div className="patient-head">
@@ -56,6 +39,7 @@ export default function Report({ me }) {
         <div><dt>Smoking</dt><dd>{p.smoking_status ?? "–"}</dd></div>
         <div><dt>Allergies</dt><dd>{allergies.map((a) => `${a.name} (${a.severity})`).join(", ") || "None recorded"}</dd></div>
       </dl>
+      <Summary record={record} />
       {v && (
         <>
           <h2>Vital signs on {day(v.recorded_datetime)}</h2>
@@ -68,7 +52,7 @@ export default function Report({ me }) {
         </>
       )}
       <h2>Diagnoses</h2>
-      <Table rows={diagnoses.items} rowKey={(d) => d.diagnosis_id}
+      <Table rows={diagnoses} rowKey={(d) => d.diagnosis_id}
         empty="No diagnoses are recorded." columns={[
           ["Date", (d) => day(d.diagnosis_date)],
           ["Disease", (d) => d.disease_name],
@@ -76,14 +60,14 @@ export default function Report({ me }) {
           ["Doctor", (d) => d.doctor_name],
         ]} />
       <h2>Current medicines</h2>
-      <Table rows={currentMedicines(prescriptions.items)} rowKey={(m) => m.key}
+      <Table rows={currentMedicines(prescriptions)} rowKey={(m) => m.key}
         empty="No prescribed medicine is planned for today." columns={[
           ["Medicine", (m) => m.medication_name],
           ["Dose", (m) => `${m.dosage}, ${m.frequency}`],
           ["Until", (m) => day(m.last_day)],
         ]} />
       <h2>Latest result of each lab test</h2>
-      <Table rows={latestTests(results.items)} rowKey={(r) => r.test_name}
+      <Table rows={latestTests(results)} rowKey={(r) => r.test_name}
         empty="No lab results are recorded." columns={[
           ["Test", (r) => r.test_name],
           ["Date", (r) => day(r.test_date)],
@@ -92,14 +76,14 @@ export default function Report({ me }) {
           ["Note", (r) => outsideRange(r) && `${outsideRange(r)} the range`],
         ]} />
       <h2>Planned follow-ups</h2>
-      <Table rows={followUps.items.filter((f) => f.status === "Scheduled")}
+      <Table rows={followUps.filter((f) => f.status === "Scheduled")}
         rowKey={(f) => f.followup_id} empty="No follow-ups are planned." columns={[
           ["Date", (f) => day(f.planned_date)],
           ["Purpose", (f) => f.purpose],
           ["Doctor", (f) => f.doctor_name],
         ]} />
       <h2>Risk estimates reviewed by a doctor</h2>
-      <Table rows={insights} rowKey={(e) => e.risk}
+      <Table rows={estimates} rowKey={(e) => e.risk}
         empty="No estimate has been reviewed by a doctor." columns={[
           ["Risk of", (e) => sentence(e.name)],
           ["Level", (e) => <Level level={e.level} />],

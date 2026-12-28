@@ -1,0 +1,13 @@
+# Only what the Dockerfile needs. No secrets, data or backups in the image.
+*
+!backend
+!frontend
+!models
+**/__pycache__
+**/*.csv
+**/.env*
+backend/etl
+backend/dataset_generator
+frontend/node_modules
+frontend/dist
+frontend/e2e

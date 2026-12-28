@@ -71,8 +71,38 @@ For diseases, High means a higher estimated risk than 90% of the people in the t
 - **Only inputs a patient record can supply.** The survey also asks about income and general health, for example, but this project's records do not hold that.
 - **A disease is never its own input.** The model for stroke, for example, uses the other six diseases but not stroke.
 - **Separate models instead of one combined model.** A combined model that predicts all seven diseases at once cannot use a patient's other diseases as inputs. In a comparison on the validation data, one neural network for all seven scored 0.02 to 0.07 lower AUC than the separate models.
-- **Logistic regression instead of gradient boosting.** Gradient boosting scored at most 0.01 higher, and logistic regression can be explained exactly.
+- **Logistic regression instead of a more complex method.** Gradient boosting and a neural network were at most 0.005 better (see below), and logistic regression can be explained exactly.
 - **Extreme BMI.** All values above 45 are treated the same, so a few unlikely answers (up to 99) cannot distort the results. No rows were removed for this.
+
+## Comparison of three methods
+
+`backend/ml/compare_methods.py` trained gradient boosting and a neural network (ANN) for every risk, on the same people as the models in use. The networks have two hidden layers for hypertension (32 and 16 units) and three for the others (64, 32 and 16). The size was chosen on the validation data. This table shows the AUC on the test data:
+
+| Risk | Logistic regression (in use) | Gradient boosting | Neural network (ANN) |
+|---|---|---|---|
+| COPD | 0.838 | 0.842 | 0.840 |
+| Coronary heart disease | 0.828 | 0.830 | 0.828 |
+| Stroke | 0.795 | 0.800 | 0.799 |
+| Diabetes | 0.793 | 0.794 | 0.794 |
+| Chronic kidney disease | 0.789 | 0.790 | 0.789 |
+| Hypertension | 0.786 | 0.789 | 0.789 |
+| Asthma | 0.668 | 0.672 | 0.669 |
+| Readmission within 30 days | 0.634 | 0.634 | 0.627 |
+
+The neural network was better by at most 0.004 (stroke) and worse by 0.007 for readmission. The F1 values are also nearly equal:
+
+| Risk | F1: logistic regression | F1: gradient boosting | F1: neural network |
+|---|---|---|---|
+| COPD | 0.333 | 0.337 | 0.335 |
+| Coronary heart disease | 0.339 | 0.341 | 0.341 |
+| Stroke | 0.175 | 0.178 | 0.178 |
+| Diabetes | 0.406 | 0.405 | 0.406 |
+| Chronic kidney disease | 0.192 | 0.192 | 0.192 |
+| Hypertension | 0.678 | 0.681 | 0.680 |
+| Asthma | 0.310 | 0.311 | 0.309 |
+| Readmission within 30 days | 0.236 | 0.235 | 0.232 |
+
+A deeper method therefore brings almost nothing here: there are few inputs, and their effects mostly add up. The models in use were kept. The website shows the comparison under **Analytics → AI models**.
 
 ## Explanations
 
@@ -150,11 +180,13 @@ Then, from the project root:
 .venv\Scripts\python.exe -m backend.ml.train_multi_disease_risk stroke    # or only one disease
 .venv\Scripts\python.exe -m backend.ml.train_readmission_risk
 .venv\Scripts\python.exe -m backend.ml.compare_people
+.venv\Scripts\python.exe -m backend.ml.compare_methods    # several minutes
+.venv\Scripts\python.exe -m backend.ml.explore_data
 .venv\Scripts\python.exe -m backend.ml.predict_patients
 .venv\Scripts\python.exe -m backend.ml.predict_patients --apply
 ```
 
-Each training script takes about a minute and never replaces a saved model or its results; `Installation_Guide.md` explains how to train them again in a new copy of the project. Without `--apply`, the last script changes nothing. The full results are in the `.json` files in `models/trained/`; Git ignores the model files.
+Each training script takes about a minute and never replaces a saved model or its results; `Installation_Guide.md` explains how to train them again in a new copy of the project. Without `--apply`, the last script changes nothing. The full results are in the `.json` files in `models/trained/`; the small model files of the versions in use are in Git too. `Data_Exploration.md` shows what the public data looks like.
 
 ## Data credits
 

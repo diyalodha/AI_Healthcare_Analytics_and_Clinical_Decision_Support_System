@@ -1,0 +1,37 @@
+# Builds the Docker demo on GitHub and logs in to it.
+name: Docker demo
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choose a password for this run
+        run: echo "DEMO_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+      - name: Build and start
+        run: docker compose up --build --detach --wait --wait-timeout 600
+      - name: The website answers
+        run: curl --fail --silent http://127.0.0.1:8080/ | grep -q "<title>Sahetu"
+      - name: The administrator can log in and sees the made-up patients
+        run: |
+          token=$(curl --fail --silent http://127.0.0.1:8080/api/v1/auth/login \
+            --data-urlencode "username=demoadmin" \
+            --data-urlencode "password=$DEMO_ADMIN_PASSWORD" | jq -r .access_token)
+          curl --fail --silent -H "Authorization: Bearer $token" \
+            http://127.0.0.1:8080/api/v1/analytics/totals | jq -e ".patients == 400"
+      - name: It starts again with the same data
+        run: |
+          docker compose restart app
+          docker compose up --detach --wait --wait-timeout 120
+      - name: Show the logs if something failed
+        if: failure()
+        run: docker compose logs

@@ -11,6 +11,7 @@ import {
   day, dayAndTime, LEVELS, number, percent, sentence,
 } from "../format.js";
 import Hospital from "./Hospital.jsx";
+import RealData from "./RealData.jsx";
 
 const TONES = { High: "strong", Medium: "soft" };
 
@@ -131,6 +132,67 @@ function Models({ data }) {
   );
 }
 
+/** How many patients of each age have a High estimate. */
+function HighByAge({ high, ages }) {
+  const rows = ages.map((all) => ({ ...all,
+    high: high.find((h) => h.ages === all.ages)?.patients ?? 0 }));
+  if (!high.length) return null;
+  return (
+    <div className="card">
+      <Bars caption="Patients with a High estimate for at least one disease, by age"
+        show={(value) => percent(value)} rows={rows.map((r) => ({
+          key: r.ages, name: r.ages,
+          parts: [{ value: 100 * r.high / r.patients, tone: "strong" }],
+        }))} />
+      <small>
+        Share of all patients of that age. Diseases are only estimated for
+        adults.
+      </small>
+    </div>
+  );
+}
+
+const METHODS = [["logistic_regression", "Logistic regression (in use)"],
+  ["gradient_boosting", "Gradient boosting"],
+  ["neural_network", "Neural network (ANN)"]];
+const MEASURES = { auc: "AUC", accuracy_percent: "Accuracy",
+  precision_percent: "Precision", recall_percent: "Recall", f1: "F1" };
+
+/** The method in use beside two others. */
+function Methods({ data }) {
+  const [measure, setMeasure] = useState("auc");
+  const show = (value) => (measure.endsWith("percent") ? percent(value) : value.toFixed(3));
+  const value = (row, method) => row.methods.find((m) => m.method === method)[measure];
+  const gain = Math.max(...data.map((row) =>
+    value(row, "neural_network") - value(row, "logistic_regression")));
+  return (
+    <>
+      <h3>Would another method be better?</h3>
+      <div className="filters">
+        <Field label="Measure">{(props) => (
+          <select {...props} value={measure} onChange={(e) => setMeasure(e.target.value)}>
+            {Object.entries(MEASURES).map(([key, name]) => (
+              <option key={key} value={key}>{name}</option>
+            ))}
+          </select>
+        )}</Field>
+      </div>
+      <Table rows={data} rowKey={(row) => row.risk} columns={[
+        ["Risk", (row) => sentence(row.name)],
+        ...METHODS.map(([method, name]) => [name, (row) => show(value(row, method)),
+          "number", (row) => value(row, method)]),
+      ]} />
+      <p className="muted">
+        All three learned from the same real people and were tested on the
+        same people they had never seen. {measure === "auc" && (
+          <>The neural network is better by at most {gain.toFixed(3)}. </>)}
+        Logistic regression is used, because its reasons can be worked out
+        exactly.
+      </p>
+    </>
+  );
+}
+
 /** When the models last ran, and what doctors answered. */
 function Activity({ data }) {
   const answered = data.answers.filter((a) => a.agreed + a.changed + a.disagreed);
@@ -169,26 +231,32 @@ function AiModels() {
   const activity = useApi("/analytics/predictions");
   const totals = useApi("/analytics/totals");
   const models = useApi("/analytics/models");
+  const methods = useApi("/analytics/comparison");
+  const high = useApi("/analytics/high-by-age");
   return (
     <>
       <section>
         <h2>Results in this system</h2>
         <Loaded from={totals}>{(data) => <Totals data={data} />}</Loaded>
+        <Loaded from={high}>{(data) => (
+          totals.data ? <HighByAge high={data} ages={totals.data.ages} /> : null
+        )}</Loaded>
         <Loaded from={activity}>{(data) => <Activity data={data} />}</Loaded>
       </section>
       <section>
         <h2>The models</h2>
         <Loaded from={models}>{(data) => <Models data={data} />}</Loaded>
+        <Loaded from={methods}>{(data) => <Methods data={data} />}</Loaded>
       </section>
     </>
   );
 }
 
-const VIEWS = { models: "AI models", hospital: "Hospital" };
+const VIEWS = { models: "AI models", data: "Real data", hospital: "Hospital" };
 
 export default function Analytics({ title = "Analytics" }) {
   const [query, setQuery] = useSearchParams();
-  const view = query.get("view") === "hospital" ? "hospital" : "models";
+  const view = query.get("view") in VIEWS ? query.get("view") : "models";
   return (
     <>
       <h1>{title}</h1>
@@ -198,7 +266,9 @@ export default function Analytics({ title = "Analytics" }) {
             onClick={() => setQuery({ view: key })}>{name}</button>
         ))}
       </nav>
-      {view === "hospital" ? <Hospital /> : <AiModels />}
+      {view === "models" && <AiModels />}
+      {view === "data" && <RealData />}
+      {view === "hospital" && <Hospital />}
     </>
   );
 }

@@ -943,6 +943,68 @@ class ModelReport(BaseModel):
     groups: list[GroupResult]
 
 
+class MethodResult(BaseModel):
+    method: Literal[
+        "logistic_regression", "gradient_boosting", "neural_network"]
+    auc: float
+    accuracy_percent: float
+    precision_percent: float
+    recall_percent: float
+    f1: float
+
+
+class MethodComparison(BaseModel):
+    """Three methods, trained and tested on the same real people."""
+
+    risk: RiskKey
+    name: str
+    network_layers: list[int]
+    methods: list[MethodResult]
+
+
+class SurveyGroup(BaseModel):
+    group: str
+    people: int
+    cases: dict[str, int]
+
+
+class Survey(BaseModel):
+    name: str
+    took_part: int
+    used: int
+    missing: dict[str, int]
+    cases: dict[str, int]
+    by_age: list[SurveyGroup]
+    by_sex: list[SurveyGroup]
+    by_smoking: list[SurveyGroup]
+    by_bmi: list[SurveyGroup]
+    number_of_diseases: list[int]
+    together: dict[str, dict[str, int]]
+
+
+class StayGroup(BaseModel):
+    group: str
+    stays: int
+    readmitted: int
+
+
+class HospitalStays(BaseModel):
+    name: str
+    stays: int
+    readmitted: int
+    by_prior_stays: list[StayGroup]
+    by_age: list[StayGroup]
+    by_days: list[StayGroup]
+
+
+class Exploration(BaseModel):
+    """Counts of the real public data the models learned from."""
+
+    names: dict[str, str]
+    survey: Survey
+    hospital: HospitalStays
+
+
 # ------------------------------------------------------------
 # Administration
 # ------------------------------------------------------------

@@ -13,6 +13,25 @@ cd "E:\College Final Year\Major Project\Healthcare_AI_Project"
 
 Use your own project folder in the first line. Open http://127.0.0.1:8000 in the browser and log in. Leave the PowerShell window open while you use the website. To stop, press `Ctrl+C` in it.
 
+## Try it with Docker
+
+The quickest way to see the system on another computer. It needs only [Docker Desktop](https://www.docker.com/products/docker-desktop/), which is free for personal and educational use, and about 3 GB of disk space. The demo has its own database with 400 made-up patients. It never touches a MySQL server that is already installed, and it does not contain the full data of the project.
+
+In the project folder, with a password of your choice (at least 8 characters):
+
+```powershell
+$env:DEMO_ADMIN_PASSWORD = "your password"
+docker compose up --build
+```
+
+The first start takes several minutes. When `Ready` appears, open http://127.0.0.1:8080 and log in as `demoadmin`. Only this computer can open the address. Create the other users under **Users**.
+
+| Command | What it does |
+|---|---|
+| `Ctrl+C`, or `docker compose down` | Stops the demo and keeps its data |
+| `docker compose up` | Starts it again. The password of the first start stays valid |
+| `docker compose down -v` | Stops the demo and deletes its own data, so that the next start is a new one |
+
 ## Install it on a new computer
 
 ### 1. Programs
@@ -61,9 +80,9 @@ To make a new backup on the first computer (this only reads):
 
 ### 4. Models
 
-The trained model files (`.joblib`) are not in Git either. The easiest way is to **copy the folder `models\trained` from the first computer**, replacing the one in the new project.
+The trained models in use come with the project, so there is nothing to do.
 
-To train them again instead, download the public data as described in `AI_Model_Documentation.md`. The training scripts never replace a model, so move the old result files away first:
+To train them again, download the public data as described in `AI_Model_Documentation.md`. The training scripts never replace a model, so move the old result files away first:
 
 ```powershell
 mkdir models\old
@@ -143,7 +162,7 @@ Then restart the API, and press `Ctrl+F5` in the browser.
 | "Access denied for user" in a setup script | The MySQL root password was wrong. Run the script again |
 | The API reports that the database is unavailable | Start the service `MySQL80` in the Windows app **Services** |
 | "Not available yet" on a page | Run `backend.setup_portals`, then restart the API |
-| A model is unavailable | A file is missing in `models\trained`. See step 4 |
+| A model is unavailable | A file is missing in `models\trained`. Run `git restore models/trained` |
 | `.env already exists` | The API account was created before. Go on with the next script |
 | Port 8000 is in use | The API is already running in another window. Use that one, or stop it with `Ctrl+C` |
 | The website looks old after an update | Build it again, restart the API and press `Ctrl+F5` |
